@@ -1,6 +1,0 @@
-[submodule "Assets/AssetStoreTools"]
-	path = Assets/AssetStoreTools
-	url = ../SinfoniaGameJam2026_TeamD_AssetStoreTools.git
-	branch = main
-	update = checkout
-	fetchRecurseSubmodules = true
