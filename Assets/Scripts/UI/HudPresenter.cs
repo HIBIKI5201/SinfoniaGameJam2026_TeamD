@@ -1,7 +1,6 @@
 using GravityGame.Boss;
 using GravityGame.Core;
 using GravityGame.Gravity;
-using GravityGame.Player;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,7 +9,7 @@ namespace GravityGame.UI
 {
     /// <summary>
     /// HUD の Presenter（MVP の P）。
-    /// ゲーム内のイベント（プレイヤー・重力・ボス・ステート）を受け取って HudModel を更新し、
+    /// ゲーム内のイベント（チーム共有HP・重力・ボス・ステート）を受け取って HudModel を更新し、
     /// HudModel の変化を UI（Slider / Image / TMP_Text / GameObject）に反映する。
     /// UI パーツはどれも任意。未設定のパーツは更新をスキップする。
     /// </summary>
@@ -29,28 +28,15 @@ namespace GravityGame.UI
         private static readonly Color DefaultNotReadyColor = new Color(0.4f, 0.4f, 0.4f, 0.6f);
 
         [Header("シーン内の参照（未設定なら自動で探す）")]
-        [Tooltip("1P のプレイヤー。")]
-        [SerializeField] private PlayerController _player1;
-
-        [Tooltip("2P のプレイヤー。")]
-        [SerializeField] private PlayerController _player2;
-
         [Tooltip("ボス。")]
         [SerializeField] private BossController _bossController;
 
-        [Header("1P の HP")]
-        [Tooltip("1P の HP バー。")]
-        [SerializeField] private Slider _player1HpSlider;
+        [Header("チーム共有 HP")]
+        [Tooltip("チーム共有の HP バー。")]
+        [SerializeField] private Slider _teamHpSlider;
 
-        [Tooltip("1P の HP の文字（例：3 / 5）。")]
-        [SerializeField] private TMP_Text _player1HpText;
-
-        [Header("2P の HP")]
-        [Tooltip("2P の HP バー。")]
-        [SerializeField] private Slider _player2HpSlider;
-
-        [Tooltip("2P の HP の文字（例：3 / 5）。")]
-        [SerializeField] private TMP_Text _player2HpText;
+        [Tooltip("チーム共有の HP の文字（例：6 / 6）。")]
+        [SerializeField] private TMP_Text _teamHpText;
 
         [Header("重力")]
         [Tooltip("重力反転のクールタイムゲージ（Slider 版）。反転できるとき 1（満タン）になる。")]
@@ -155,22 +141,6 @@ namespace GravityGame.UI
         /// <summary>Inspector で未設定の参照を、シーン内から探す。</summary>
         private void FindMissingReferences()
         {
-            if (_player1 == null || _player2 == null)
-            {
-                PlayerController[] found = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
-                foreach (PlayerController player in found)
-                {
-                    if (_player1 == null && player.PlayerId == PlayerId.Player1)
-                    {
-                        _player1 = player;
-                    }
-                    else if (_player2 == null && player.PlayerId == PlayerId.Player2)
-                    {
-                        _player2 = player;
-                    }
-                }
-            }
-
             if (_bossController == null)
             {
                 _bossController = FindFirstObjectByType<BossController>();
@@ -187,21 +157,12 @@ namespace GravityGame.UI
             _isSubscribed = true;
 
             // Model → UI
-            Model.OnPlayer1HpChanged += RefreshPlayer1Hp;
-            Model.OnPlayer2HpChanged += RefreshPlayer2Hp;
+            Model.OnTeamHpChanged += RefreshTeamHp;
             Model.OnGravityStateChanged += RefreshGravity;
             Model.OnBossHpChanged += RefreshBossHp;
             Model.OnBossLostWarningChanged += RefreshBossLostWarning;
 
             // ゲーム → Model
-            if (_player1 != null)
-            {
-                _player1.OnHpChanged += HandlePlayer1HpChanged;
-            }
-            if (_player2 != null)
-            {
-                _player2.OnHpChanged += HandlePlayer2HpChanged;
-            }
             if (_bossController != null)
             {
                 _bossController.OnHpChanged += HandleBossHpChanged;
@@ -214,6 +175,7 @@ namespace GravityGame.UI
             if (_subscribedManager != null)
             {
                 _subscribedManager.OnStateChanged += HandleGameStateChanged;
+                _subscribedManager.OnTeamHpChanged += HandleTeamHpChanged;
             }
         }
 
@@ -228,21 +190,12 @@ namespace GravityGame.UI
 
             if (Model != null)
             {
-                Model.OnPlayer1HpChanged -= RefreshPlayer1Hp;
-                Model.OnPlayer2HpChanged -= RefreshPlayer2Hp;
+                Model.OnTeamHpChanged -= RefreshTeamHp;
                 Model.OnGravityStateChanged -= RefreshGravity;
                 Model.OnBossHpChanged -= RefreshBossHp;
                 Model.OnBossLostWarningChanged -= RefreshBossLostWarning;
             }
 
-            if (_player1 != null)
-            {
-                _player1.OnHpChanged -= HandlePlayer1HpChanged;
-            }
-            if (_player2 != null)
-            {
-                _player2.OnHpChanged -= HandlePlayer2HpChanged;
-            }
             if (_bossController != null)
             {
                 _bossController.OnHpChanged -= HandleBossHpChanged;
@@ -254,6 +207,7 @@ namespace GravityGame.UI
             if (_subscribedManager != null)
             {
                 _subscribedManager.OnStateChanged -= HandleGameStateChanged;
+                _subscribedManager.OnTeamHpChanged -= HandleTeamHpChanged;
             }
             _subscribedManager = null;
         }
@@ -261,22 +215,16 @@ namespace GravityGame.UI
         /// <summary>今のシーンの状態を Model に読み込む。</summary>
         private void SyncFromScene()
         {
-            if (_player1 != null)
-            {
-                Model.SetPlayer1Hp(_player1.CurrentHp, _player1.MaxHp);
-            }
-            if (_player2 != null)
-            {
-                Model.SetPlayer2Hp(_player2.CurrentHp, _player2.MaxHp);
-            }
             if (_bossController != null)
             {
                 Model.SetBossHp(_bossController.CurrentHp, _bossController.MaxHp, IsBossBattle(_bossController.CurrentPhase));
                 Model.SetBossLostWarning(_bossController.LostProgressNormalized, _bossController.IsLostWarningActive);
             }
-            if (InGameManager.Instance != null)
+            InGameManager manager = InGameManager.Instance;
+            if (manager != null)
             {
-                Model.SetGameState(InGameManager.Instance.CurrentState);
+                Model.SetGameState(manager.CurrentState);
+                Model.SetTeamHp(manager.TeamCurrentHp, manager.TeamMaxHp);
             }
         }
 
@@ -284,14 +232,9 @@ namespace GravityGame.UI
         // ゲーム → Model
         // =====================================================================
 
-        private void HandlePlayer1HpChanged(int hp, int maxHp)
+        private void HandleTeamHpChanged(int hp, int maxHp)
         {
-            Model.SetPlayer1Hp(hp, maxHp);
-        }
-
-        private void HandlePlayer2HpChanged(int hp, int maxHp)
-        {
-            Model.SetPlayer2Hp(hp, maxHp);
+            Model.SetTeamHp(hp, maxHp);
         }
 
         private void HandleBossHpChanged(int hp, int maxHp)
@@ -329,16 +272,10 @@ namespace GravityGame.UI
         // Model → UI
         // =====================================================================
 
-        private void RefreshPlayer1Hp(int hp, int maxHp)
+        private void RefreshTeamHp(int hp, int maxHp)
         {
-            SetSlider(_player1HpSlider, Model.Player1HpNormalized);
-            SetText(_player1HpText, $"{hp} / {maxHp}");
-        }
-
-        private void RefreshPlayer2Hp(int hp, int maxHp)
-        {
-            SetSlider(_player2HpSlider, Model.Player2HpNormalized);
-            SetText(_player2HpText, $"{hp} / {maxHp}");
+            SetSlider(_teamHpSlider, Model.TeamHpNormalized);
+            SetText(_teamHpText, $"{hp} / {maxHp}");
         }
 
         private void RefreshGravity(GravityDirection direction, float cooldownNormalized, bool canFlipUp, bool canFlipDown)

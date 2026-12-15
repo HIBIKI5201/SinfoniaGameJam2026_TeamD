@@ -117,6 +117,7 @@ namespace GravityGame.Feedback
 
         // ---- 購読中の相手（OnDisable で全部解除するために覚えておく） ----
         private GravityController _subscribedGravity;
+        private InGameManager _subscribedManager;
         private readonly List<PlayerController> _subscribedPlayers = new List<PlayerController>();
         private readonly List<GravityObjectBase> _subscribedGravityObjects = new List<GravityObjectBase>();
         private readonly List<GravityCrate> _subscribedCrates = new List<GravityCrate>();
@@ -290,12 +291,18 @@ namespace GravityGame.Feedback
                 _subscribedGravity.OnGravityChanged += HandleGravityChanged;
             }
 
-            // プレイヤー
+            // チーム共有HP（被弾の演出はここから1回だけ鳴らす）
+            _subscribedManager = InGameManager.Instance;
+            if (_subscribedManager != null)
+            {
+                _subscribedManager.OnTeamDamaged += HandleTeamDamaged;
+            }
+
+            // プレイヤー（射撃だけ。被弾は上の OnTeamDamaged で受け取る）
             PlayerController[] players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
             foreach (PlayerController player in players)
             {
                 player.OnShotFired += HandleShotFired;
-                player.OnHpChanged += HandlePlayerHpChanged;
                 _subscribedPlayers.Add(player);
             }
 
@@ -337,10 +344,15 @@ namespace GravityGame.Feedback
             }
             _subscribedGravity = null;
 
+            if (_subscribedManager != null)
+            {
+                _subscribedManager.OnTeamDamaged -= HandleTeamDamaged;
+            }
+            _subscribedManager = null;
+
             foreach (PlayerController player in _subscribedPlayers)
             {
                 player.OnShotFired -= HandleShotFired;
-                player.OnHpChanged -= HandlePlayerHpChanged;
             }
             _subscribedPlayers.Clear();
 
@@ -388,17 +400,11 @@ namespace GravityGame.Feedback
         }
 
         /// <summary>
-        /// プレイヤーの HP が変わったとき。
-        /// HP が回復する仕組みは無く、開始時は満タン（hp == maxHp）で呼ばれるので、
-        /// 「満タンより少ない」ときはダメージを受けたときだとわかる。
+        /// チーム（1P か 2P）がダメージを受けたとき。
+        /// HP は共有なので、2人分の HP 変化ではなくこのイベントで1回だけ演出を鳴らす。
         /// </summary>
-        private void HandlePlayerHpChanged(int hp, int maxHp)
+        private void HandleTeamDamaged(PlayerId damagedPlayer, int amount)
         {
-            if (hp >= maxHp)
-            {
-                return;
-            }
-
             PlaySe(_playerDamageSe);
             TriggerShake(_playerDamageShakeForce);
             TriggerHitStop(_playerDamageHitStop);
