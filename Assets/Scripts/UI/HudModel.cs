@@ -14,36 +14,20 @@ namespace GravityGame.UI
         private const float FloatTolerance = 0.001f;
 
         // =====================================================================
-        // 1P の HP
+        // チーム共有の HP
         // =====================================================================
 
-        /// <summary>1P の今の HP。</summary>
-        public int Player1Hp { get; private set; }
+        /// <summary>チーム共有の今の HP。</summary>
+        public int TeamHp { get; private set; }
 
-        /// <summary>1P の最大 HP。</summary>
-        public int Player1MaxHp { get; private set; }
+        /// <summary>チーム共有の最大 HP。</summary>
+        public int TeamMaxHp { get; private set; }
 
-        /// <summary>1P の HP の割合（0〜1）。</summary>
-        public float Player1HpNormalized => ToNormalized(Player1Hp, Player1MaxHp);
+        /// <summary>チーム共有の HP の割合（0〜1）。</summary>
+        public float TeamHpNormalized => ToNormalized(TeamHp, TeamMaxHp);
 
-        /// <summary>1P の HP が変わったときに呼ばれる。引数は（今の HP, 最大 HP）。</summary>
-        public event Action<int, int> OnPlayer1HpChanged;
-
-        // =====================================================================
-        // 2P の HP
-        // =====================================================================
-
-        /// <summary>2P の今の HP。</summary>
-        public int Player2Hp { get; private set; }
-
-        /// <summary>2P の最大 HP。</summary>
-        public int Player2MaxHp { get; private set; }
-
-        /// <summary>2P の HP の割合（0〜1）。</summary>
-        public float Player2HpNormalized => ToNormalized(Player2Hp, Player2MaxHp);
-
-        /// <summary>2P の HP が変わったときに呼ばれる。引数は（今の HP, 最大 HP）。</summary>
-        public event Action<int, int> OnPlayer2HpChanged;
+        /// <summary>チーム共有の HP が変わったときに呼ばれる。引数は（今の HP, 最大 HP）。</summary>
+        public event Action<int, int> OnTeamHpChanged;
 
         // =====================================================================
         // 重力
@@ -110,30 +94,17 @@ namespace GravityGame.UI
         // 更新メソッド（値が変わったときだけイベントを発火する）
         // =====================================================================
 
-        /// <summary>1P の HP を更新する。</summary>
-        public void SetPlayer1Hp(int hp, int maxHp)
+        /// <summary>チーム共有の HP を更新する。</summary>
+        public void SetTeamHp(int hp, int maxHp)
         {
-            if (Player1Hp == hp && Player1MaxHp == maxHp)
+            if (TeamHp == hp && TeamMaxHp == maxHp)
             {
                 return;
             }
 
-            Player1Hp = hp;
-            Player1MaxHp = maxHp;
-            OnPlayer1HpChanged?.Invoke(Player1Hp, Player1MaxHp);
-        }
-
-        /// <summary>2P の HP を更新する。</summary>
-        public void SetPlayer2Hp(int hp, int maxHp)
-        {
-            if (Player2Hp == hp && Player2MaxHp == maxHp)
-            {
-                return;
-            }
-
-            Player2Hp = hp;
-            Player2MaxHp = maxHp;
-            OnPlayer2HpChanged?.Invoke(Player2Hp, Player2MaxHp);
+            TeamHp = hp;
+            TeamMaxHp = maxHp;
+            OnTeamHpChanged?.Invoke(TeamHp, TeamMaxHp);
         }
 
         /// <summary>重力の状態を更新する。</summary>
@@ -199,8 +170,7 @@ namespace GravityGame.UI
         /// </summary>
         public void NotifyAll()
         {
-            OnPlayer1HpChanged?.Invoke(Player1Hp, Player1MaxHp);
-            OnPlayer2HpChanged?.Invoke(Player2Hp, Player2MaxHp);
+            OnTeamHpChanged?.Invoke(TeamHp, TeamMaxHp);
             OnGravityStateChanged?.Invoke(CurrentGravity, GravityCooldownNormalized, CanFlipUp, CanFlipDown);
             OnBossHpChanged?.Invoke(BossHp, BossMaxHp, IsBossHpVisible);
             OnBossLostWarningChanged?.Invoke(BossLostProgress, IsBossLostWarning);
