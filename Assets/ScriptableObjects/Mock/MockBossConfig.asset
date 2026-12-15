@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 79a8cbbad754a9644b4ecaf4816a719a, type: 3}
   m_Name: MockBossConfig
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Data.BossConfig
-  maxHp: 36
-  chaseMoveSpeed: 3
-  bossLostTimeout: 8
-  spawnInterval: 4.5
-  attackInterval: 2.2
+  _maxHp: 36
+  _chaseMoveSpeed: 3
+  _bossLostTimeout: 8
+  _spawnInterval: 4.5
+  _attackInterval: 2.2

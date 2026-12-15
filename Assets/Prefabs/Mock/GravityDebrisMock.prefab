@@ -181,8 +181,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7631722c017076847abf99dfe30eb388, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Gravity.GravityBody2D
-  isGravityEnabled: 1
-  gravityMultiplier: 1
+  _isGravityEnabled: 1
+  _gravityMultiplier: 1
 --- !u!114 &632018522563155135
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -195,12 +195,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f6f93d75cbc54134fa66f0c95b017031, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Gimmicks.GravityDebris
-  config: {fileID: 11400000, guid: 20f72869143e0f9438a60579e05afd12, type: 2}
-  crushTargetLayers:
+  _config: {fileID: 11400000, guid: 20f72869143e0f9438a60579e05afd12, type: 2}
+  _crushTargetLayers:
     serializedVersion: 2
     m_Bits: 1
-  gravityAuraParticle: {fileID: 6913123728402628325}
-  useLifeTime: 1
+  _gravityAuraParticle: {fileID: 6913123728402628325}
+  _shouldUseLifeTime: 1
 --- !u!1 &8108616964961865515
 GameObject:
   m_ObjectHideFlags: 0

@@ -169,9 +169,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6a0ecab0cdb580740a6669fe56acd6d3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Boss.BossProjectile
-  lifeTime: 5
-  groundLayers:
+  _lifeTime: 5
+  _groundLayers:
     serializedVersion: 2
     m_Bits: 1
-  knockbackForce: 5
-  rotateToDirection: 1
+  _knockbackForce: 5
+  _shouldRotateToDirection: 1

@@ -21,38 +21,38 @@ namespace GravityGame.Mock
 
         [Header("参照")]
         [Tooltip("ボス部屋の入口のトリガー。")]
-        [SerializeField] private BossArenaTrigger bossArenaTrigger;
+        [SerializeField] private BossArenaTrigger _bossArenaTrigger;
 
         [Tooltip("ボス。")]
-        [SerializeField] private BossController bossController;
+        [SerializeField] private BossController _bossController;
 
         [Tooltip("2人用カメラ。未設定ならシーン内から探す。")]
-        [SerializeField] private CoopCameraController coopCamera;
+        [SerializeField] private CoopCameraController _coopCamera;
 
         [Header("カメラの固定")]
         [Tooltip("ボス戦中に画面の中心にする位置。")]
-        [SerializeField] private Vector2 arenaCenter = Vector2.zero;
+        [SerializeField] private Vector2 _arenaCenter = Vector2.zero;
 
         [Tooltip("ボス戦中のズーム（OrthographicSize）。")]
-        [SerializeField] private float arenaOrthoSize = 8f;
+        [SerializeField] private float _arenaOrthoSize = 8f;
 
         [Header("見た目")]
         [Tooltip("光らせる・暗くするボスの体のスプライト。")]
-        [SerializeField] private SpriteRenderer bossSpriteRenderer;
+        [SerializeField] private SpriteRenderer _bossSpriteRenderer;
 
-        private Color originalColor = Color.white;  // ボスの元の色
-        private Coroutine flashRoutine;             // 白く光らせている処理
-        private bool isBossDefeated;                // ボスが倒されたら true
-        private bool hasLockedCamera;               // カメラをもう固定したら true
+        private Color _originalColor = Color.white;  // ボスの元の色
+        private Coroutine _flashRoutine;             // 白く光らせている処理
+        private bool _isBossDefeated;                // ボスが倒されたら true
+        private bool _hasLockedCamera;               // カメラをもう固定したら true
 
-        private bool isSubscribed;                  // トリガーとボスのイベントを購読中なら true
-        private InGameManager subscribedManager;    // 購読中の InGameManager
+        private bool _isSubscribed;                  // トリガーとボスのイベントを購読中なら true
+        private InGameManager _subscribedManager;    // 購読中の InGameManager
 
         private void Awake()
         {
-            if (bossSpriteRenderer != null)
+            if (_bossSpriteRenderer != null)
             {
-                originalColor = bossSpriteRenderer.color;
+                _originalColor = _bossSpriteRenderer.color;
             }
         }
 
@@ -63,9 +63,9 @@ namespace GravityGame.Mock
 
         private void Start()
         {
-            if (coopCamera == null)
+            if (_coopCamera == null)
             {
-                coopCamera = FindFirstObjectByType<CoopCameraController>();
+                _coopCamera = FindFirstObjectByType<CoopCameraController>();
             }
 
             // OnEnable の時点で InGameManager がまだ準備できていなかった場合に備えて、もう一度試す
@@ -95,49 +95,49 @@ namespace GravityGame.Mock
         /// <summary>トリガー・ボス・InGameManager のイベントを購読する（二重に購読しない）。</summary>
         private void Subscribe()
         {
-            if (!isSubscribed)
+            if (!_isSubscribed)
             {
-                if (bossArenaTrigger != null)
+                if (_bossArenaTrigger != null)
                 {
-                    bossArenaTrigger.OnArenaEntered += HandleArenaEntered;
+                    _bossArenaTrigger.OnArenaEntered += HandleArenaEntered;
                 }
-                if (bossController != null)
+                if (_bossController != null)
                 {
-                    bossController.OnDamaged += HandleBossDamaged;
-                    bossController.OnDefeated += HandleBossDefeated;
+                    _bossController.OnDamaged += HandleBossDamaged;
+                    _bossController.OnDefeated += HandleBossDefeated;
                 }
-                isSubscribed = true;
+                _isSubscribed = true;
             }
 
             // InGameManager は Awake の順番によってはまだ無いことがあるので、別に管理する
-            if (subscribedManager == null && InGameManager.Instance != null)
+            if (_subscribedManager == null && InGameManager.Instance != null)
             {
-                subscribedManager = InGameManager.Instance;
-                subscribedManager.OnStateChanged += HandleStateChanged;
+                _subscribedManager = InGameManager.Instance;
+                _subscribedManager.OnStateChanged += HandleStateChanged;
             }
         }
 
         /// <summary>購読をすべて解除する（何度呼んでも大丈夫）。</summary>
         private void Unsubscribe()
         {
-            if (isSubscribed)
+            if (_isSubscribed)
             {
-                if (bossArenaTrigger != null)
+                if (_bossArenaTrigger != null)
                 {
-                    bossArenaTrigger.OnArenaEntered -= HandleArenaEntered;
+                    _bossArenaTrigger.OnArenaEntered -= HandleArenaEntered;
                 }
-                if (bossController != null)
+                if (_bossController != null)
                 {
-                    bossController.OnDamaged -= HandleBossDamaged;
-                    bossController.OnDefeated -= HandleBossDefeated;
+                    _bossController.OnDamaged -= HandleBossDamaged;
+                    _bossController.OnDefeated -= HandleBossDefeated;
                 }
-                isSubscribed = false;
+                _isSubscribed = false;
             }
 
-            if (subscribedManager != null)
+            if (_subscribedManager != null)
             {
-                subscribedManager.OnStateChanged -= HandleStateChanged;
-                subscribedManager = null;
+                _subscribedManager.OnStateChanged -= HandleStateChanged;
+                _subscribedManager = null;
             }
         }
 
@@ -163,19 +163,19 @@ namespace GravityGame.Mock
         /// <summary>カメラをボス部屋に固定する（一度だけ）。</summary>
         private void LockCameraToArena()
         {
-            if (hasLockedCamera)
+            if (_hasLockedCamera)
             {
                 return;
             }
 
-            if (coopCamera == null)
+            if (_coopCamera == null)
             {
                 Debug.LogWarning($"{name}: CoopCameraController が見つからないため、カメラを固定できません。");
                 return;
             }
 
-            coopCamera.LockToArea(arenaCenter, arenaOrthoSize);
-            hasLockedCamera = true;
+            _coopCamera.LockToArea(_arenaCenter, _arenaOrthoSize);
+            _hasLockedCamera = true;
         }
 
         // =====================================================================
@@ -185,47 +185,47 @@ namespace GravityGame.Mock
         /// <summary>ボスがダメージを受けたとき。少しの間だけ白く光らせる。</summary>
         private void HandleBossDamaged(bool wasCrushed)
         {
-            if (bossSpriteRenderer == null || isBossDefeated)
+            if (_bossSpriteRenderer == null || _isBossDefeated)
             {
                 return;
             }
 
-            if (flashRoutine != null)
+            if (_flashRoutine != null)
             {
-                StopCoroutine(flashRoutine);
+                StopCoroutine(_flashRoutine);
             }
-            flashRoutine = StartCoroutine(FlashWhite());
+            _flashRoutine = StartCoroutine(FlashWhite());
         }
 
         /// <summary>白く光らせて、少し待ってから元の色に戻す。</summary>
         private IEnumerator FlashWhite()
         {
-            bossSpriteRenderer.color = Color.white;
+            _bossSpriteRenderer.color = Color.white;
 
             // ヒットストップで時間が遅くなっても、決まった時間で戻るように実時間で待つ
             yield return new WaitForSecondsRealtime(FlashDuration);
 
-            if (!isBossDefeated && bossSpriteRenderer != null)
+            if (!_isBossDefeated && _bossSpriteRenderer != null)
             {
-                bossSpriteRenderer.color = originalColor;
+                _bossSpriteRenderer.color = _originalColor;
             }
-            flashRoutine = null;
+            _flashRoutine = null;
         }
 
         /// <summary>ボスが倒されたとき。暗い灰色にして、倒れたことを分かりやすくする。</summary>
         private void HandleBossDefeated()
         {
-            isBossDefeated = true;
+            _isBossDefeated = true;
 
-            if (flashRoutine != null)
+            if (_flashRoutine != null)
             {
-                StopCoroutine(flashRoutine);
-                flashRoutine = null;
+                StopCoroutine(_flashRoutine);
+                _flashRoutine = null;
             }
 
-            if (bossSpriteRenderer != null)
+            if (_bossSpriteRenderer != null)
             {
-                bossSpriteRenderer.color = DefeatedColor;
+                _bossSpriteRenderer.color = DefeatedColor;
             }
         }
     }

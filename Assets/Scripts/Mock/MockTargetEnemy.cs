@@ -13,14 +13,14 @@ namespace GravityGame.Mock
     {
         [Header("体力")]
         [Tooltip("最大HP。")]
-        [SerializeField] private int maxHp = 3;
+        [SerializeField] private int _maxHp = 3;
 
         [Header("見た目")]
         [Tooltip("ダメージを受けたときに白く光る秒数。")]
-        [SerializeField] private float flashDuration = 0.12f;
+        [SerializeField] private float _flashDuration = 0.12f;
 
         [Tooltip("光らせる SpriteRenderer。未設定なら自分に付いているものを使う。")]
-        [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private SpriteRenderer _spriteRenderer;
 
         /// <summary>倒れたときに呼ばれる。引数は（倒れた敵, 押し潰されたなら true）。</summary>
         public event Action<MockTargetEnemy, bool> OnDefeated;
@@ -29,37 +29,37 @@ namespace GravityGame.Mock
         public int CurrentHp { get; private set; }
 
         /// <summary>最大 HP。</summary>
-        public int MaxHp => maxHp;
+        public int MaxHp => _maxHp;
 
         /// <summary>生きているなら true。</summary>
         public bool IsAlive => CurrentHp > 0;
 
-        private Color originalColor;   // 光る前の元の色
-        private float flashTimer;      // 白く光っている残り時間
+        private Color _originalColor;   // 光る前の元の色
+        private float _flashTimer;      // 白く光っている残り時間
 
         private void Awake()
         {
-            if (spriteRenderer == null)
+            if (_spriteRenderer == null)
             {
-                spriteRenderer = GetComponent<SpriteRenderer>();
+                _spriteRenderer = GetComponent<SpriteRenderer>();
             }
-            if (spriteRenderer != null)
+            if (_spriteRenderer != null)
             {
-                originalColor = spriteRenderer.color;
+                _originalColor = _spriteRenderer.color;
             }
 
-            CurrentHp = maxHp;
+            CurrentHp = _maxHp;
         }
 
         private void Update()
         {
             // 光っている時間を減らし、0 になったら元の色に戻す
-            if (flashTimer > 0f)
+            if (_flashTimer > 0f)
             {
-                flashTimer -= Time.deltaTime;
-                if (flashTimer <= 0f && spriteRenderer != null)
+                _flashTimer -= Time.deltaTime;
+                if (_flashTimer <= 0f && _spriteRenderer != null)
                 {
-                    spriteRenderer.color = originalColor;
+                    _spriteRenderer.color = _originalColor;
                 }
             }
         }
@@ -84,10 +84,10 @@ namespace GravityGame.Mock
             }
 
             // 白く光らせる（Update で時間が来たら元の色に戻す）
-            if (spriteRenderer != null)
+            if (_spriteRenderer != null)
             {
-                spriteRenderer.color = Color.white;
-                flashTimer = flashDuration;
+                _spriteRenderer.color = Color.white;
+                _flashTimer = _flashDuration;
             }
 
             if (CurrentHp <= 0)

@@ -36,47 +36,63 @@ namespace GravityGame.Mock
         private static readonly Color WarningColor = new Color(1f, 0.35f, 0.1f);
         private static readonly Color BossHpColor = new Color(0.95f, 0.15f, 0.55f);
         private static readonly Color OverlayColor = new Color(0f, 0f, 0f, 0.55f);
+        private static readonly Color GameOverTextColor = new Color(1f, 0.35f, 0.35f);
+        private static readonly Color CooldownBarColor = new Color(0.7f, 0.5f, 1f);
+        private static readonly Color BarBackgroundColor = new Color(0.15f, 0.15f, 0.15f, 0.9f);
+        private static readonly Color BannerTextColor = new Color(1f, 0.85f, 0.2f);
+
+        // ---- 文字の大きさ ----
+        private const int LabelFontSize = 16;
+        private const int BannerFontSize = 34;
+        private const int TitleFontSize = 36;
+        private const int ButtonFontSize = 22;
+
+        // 見失いゲージがこれより大きければ、警告を出す（0 ぴったりの比較を避けるための小さな値）
+        private const float BossLostVisibleThreshold = 0.001f;
+
+        // 0〜1 の割合を「%」で表示するための倍率
+        private const float PercentScale = 100f;
 
         [Header("プレイヤー")]
-        [SerializeField] private PlayerController player1;
-        [SerializeField] private PlayerController player2;
+        [SerializeField] private PlayerController _player1;
+        [SerializeField] private PlayerController _player2;
 
         [Header("ボス")]
-        [SerializeField] private BossController bossController;
+        [SerializeField] private BossController _bossController;
 
         [Header("本番の UI")]
         [Tooltip("HUD のデータ（Model）を読むために使う。")]
-        [SerializeField] private HudPresenter hudPresenter;
+        [SerializeField] private HudPresenter _hudPresenter;
 
         [Tooltip("スタートボタンの処理に使う。")]
-        [SerializeField] private GameFlowUI gameFlowUI;
+        [SerializeField] private GameFlowUI _gameFlowUI;
 
         [Header("ギミック")]
         [Tooltip("MULTI CRUSH を見張る箱。")]
-        [SerializeField] private GravityCrate[] crates;
+        [SerializeField] private GravityCrate[] _crates;
 
-        private int defeatedEnemies;     // 倒した敵の数（置いてあった敵も、後から出てきた敵も数える）
+        private int _defeatedEnemies;     // 倒した敵の数（置いてあった敵も、後から出てきた敵も数える）
 
-        private int multiCrushCount;     // 最後の MULTI CRUSH で潰した数
-        private float multiCrushTimer;   // MULTI CRUSH の表示の残り時間
+        private int _multiCrushCount;     // 最後の MULTI CRUSH で潰した数
+        private float _multiCrushTimer;   // MULTI CRUSH の表示の残り時間
 
-        private string lastDefeatMessage = "";  // 最後に敵を倒したときのメッセージ
-        private float lastDefeatTimer;          // そのメッセージの表示の残り時間
+        private string _lastDefeatMessage = "";  // 最後に敵を倒したときのメッセージ
+        private float _lastDefeatTimer;          // そのメッセージの表示の残り時間
 
-        private bool isReloading;        // リロード中なら true（2回呼ばないため）
+        private bool _isReloading;        // リロード中なら true（2回呼ばないため）
 
         // OnGUI で使う見た目の設定（最初の OnGUI で作る）
-        private GUIStyle labelStyle;
-        private GUIStyle centerStyle;
-        private GUIStyle bannerStyle;
-        private GUIStyle titleStyle;
-        private GUIStyle buttonStyle;
+        private GUIStyle _labelStyle;
+        private GUIStyle _centerStyle;
+        private GUIStyle _bannerStyle;
+        private GUIStyle _titleStyle;
+        private GUIStyle _buttonStyle;
 
         private void OnEnable()
         {
-            if (crates != null)
+            if (_crates != null)
             {
-                foreach (GravityCrate crate in crates)
+                foreach (GravityCrate crate in _crates)
                 {
                     if (crate != null)
                     {
@@ -92,9 +108,9 @@ namespace GravityGame.Mock
         private void OnDisable()
         {
             // 壊れて消えた箱（null 扱い）は飛ばす
-            if (crates != null)
+            if (_crates != null)
             {
-                foreach (GravityCrate crate in crates)
+                foreach (GravityCrate crate in _crates)
                 {
                     if (crate != null)
                     {
@@ -109,13 +125,13 @@ namespace GravityGame.Mock
         private void Update()
         {
             // 表示の残り時間を減らす（ヒットストップ中も普通の速さで減るように実時間を使う）
-            if (multiCrushTimer > 0f)
+            if (_multiCrushTimer > 0f)
             {
-                multiCrushTimer -= Time.unscaledDeltaTime;
+                _multiCrushTimer -= Time.unscaledDeltaTime;
             }
-            if (lastDefeatTimer > 0f)
+            if (_lastDefeatTimer > 0f)
             {
-                lastDefeatTimer -= Time.unscaledDeltaTime;
+                _lastDefeatTimer -= Time.unscaledDeltaTime;
             }
 
             Keyboard keyboard = Keyboard.current;
@@ -146,24 +162,24 @@ namespace GravityGame.Mock
         /// <summary>箱が2体以上まとめて潰したとき。</summary>
         private void HandleMultiCrush(int count)
         {
-            multiCrushCount = count;
-            multiCrushTimer = MultiCrushBannerDuration;
+            _multiCrushCount = count;
+            _multiCrushTimer = MultiCrushBannerDuration;
         }
 
         /// <summary>どこかの敵が倒れたとき。</summary>
         private void HandleEnemyDefeated(EnemyController enemy, bool wasCrushed)
         {
-            defeatedEnemies++;
+            _defeatedEnemies++;
 
             if (wasCrushed)
             {
-                lastDefeatMessage = "CRUSH! 押し潰した！";
+                _lastDefeatMessage = "CRUSH! 押し潰した！";
             }
             else
             {
-                lastDefeatMessage = "SHOT! 撃ち倒した！";
+                _lastDefeatMessage = "SHOT! 撃ち倒した！";
             }
-            lastDefeatTimer = LastDefeatMessageDuration;
+            _lastDefeatTimer = LastDefeatMessageDuration;
         }
 
         // =====================================================================
@@ -173,9 +189,9 @@ namespace GravityGame.Mock
         /// <summary>追跡パートを始める。</summary>
         private void StartGame()
         {
-            if (gameFlowUI != null)
+            if (_gameFlowUI != null)
             {
-                gameFlowUI.OnStartGameClicked();
+                _gameFlowUI.OnStartGameClicked();
             }
             else if (InGameManager.Instance != null)
             {
@@ -189,11 +205,11 @@ namespace GravityGame.Mock
         /// </summary>
         private void ReloadScene()
         {
-            if (isReloading)
+            if (_isReloading)
             {
                 return;
             }
-            isReloading = true;
+            _isReloading = true;
 
             // ヒットストップ中にリセットしても、時間が止まったままにならないように戻す
             Time.timeScale = 1f;
@@ -214,11 +230,11 @@ namespace GravityGame.Mock
         /// <summary>HUD のデータ。HudPresenter が無ければ null。</summary>
         private HudModel GetModel()
         {
-            if (hudPresenter == null)
+            if (_hudPresenter == null)
             {
                 return null;
             }
-            return hudPresenter.Model;
+            return _hudPresenter.Model;
         }
 
         /// <summary>今のゲームのステート。</summary>
@@ -292,15 +308,15 @@ namespace GravityGame.Mock
                 return;
             }
 
-            progress = bossController != null ? bossController.LostProgressNormalized : 0f;
-            isWarning = bossController != null && bossController.IsLostWarningActive;
+            progress = _bossController != null ? _bossController.LostProgressNormalized : 0f;
+            isWarning = _bossController != null && _bossController.IsLostWarningActive;
         }
 
         /// <summary>ボスの HP バーを出すなら true。HP と最大 HP も返す。</summary>
         private bool GetBossHpState(out int hp, out int maxHp)
         {
             HudModel model = GetModel();
-            bool isBattle = bossController != null && bossController.CurrentPhase == BossPhase.Battle;
+            bool isBattle = _bossController != null && _bossController.CurrentPhase == BossPhase.Battle;
 
             if (model != null)
             {
@@ -309,13 +325,15 @@ namespace GravityGame.Mock
                 return model.IsBossHpVisible || isBattle;
             }
 
-            hp = bossController != null ? bossController.CurrentHp : 0;
-            maxHp = bossController != null ? bossController.MaxHp : 0;
+            hp = _bossController != null ? _bossController.CurrentHp : 0;
+            maxHp = _bossController != null ? _bossController.MaxHp : 0;
             return isBattle;
         }
 
         // =====================================================================
         // 表示（OnGUI）
+        // Rect(x, y, 幅, 高さ) の数字は、画面の高さ 720 を基準にした配置（ピクセル）。
+        // OnGUI の最初で画面の大きさに合わせて拡大するので、どの解像度でも同じ見た目になる。
         // =====================================================================
 
         private void OnGUI()
@@ -355,7 +373,7 @@ namespace GravityGame.Mock
             GUI.Label(guideRect,
                 "1P: A/D移動 Wジャンプ F/LShift射撃(長押し溜め) Q/E重力↑  |  " +
                 "2P: ←/→移動 ↑ジャンプ Enter/RShift射撃 /・RCtrl重力↓  |  R: リセット",
-                centerStyle);
+                _centerStyle);
 
             GUI.matrix = Matrix4x4.identity;
         }
@@ -368,13 +386,13 @@ namespace GravityGame.Mock
             Rect box = new Rect(width * 0.5f - 300f, height * 0.5f - 150f, 600f, 280f);
             DrawDarkBox(box);
 
-            GUI.Label(new Rect(box.x, box.y + 25f, box.width, 60f), "GRAVITY CHASE - MOCK", titleStyle);
-            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f), "逃げるボスを重力操作で追い詰めろ！", centerStyle);
+            GUI.Label(new Rect(box.x, box.y + 25f, box.width, 60f), "GRAVITY CHASE - MOCK", _titleStyle);
+            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f), "逃げるボスを重力操作で追い詰めろ！", _centerStyle);
             GUI.Label(new Rect(box.x, box.y + 125f, box.width, 30f),
-                "箱や瓦礫を重力で落として、敵とボスを押し潰そう", centerStyle);
+                "箱や瓦礫を重力で落として、敵とボスを押し潰そう", _centerStyle);
 
             Rect buttonRect = new Rect(box.x + box.width * 0.5f - 150f, box.y + 185f, 300f, 60f);
-            if (GUI.Button(buttonRect, "START  [Space / Enter]", buttonStyle))
+            if (GUI.Button(buttonRect, "START  [Space / Enter]", _buttonStyle))
             {
                 StartGame();
             }
@@ -386,11 +404,11 @@ namespace GravityGame.Mock
             GetGravityState(out string directionText, out float cooldown, out bool canFlipUp, out bool canFlipDown);
 
             // ---- 左上：1P ----
-            DrawPlayerPanel(new Rect(10f, 10f, 230f, 100f), "1P", player1, true, "重力↑ OK", canFlipUp,
+            DrawPlayerPanel(new Rect(10f, 10f, 230f, 100f), "1P", _player1, true, "重力↑ OK", canFlipUp,
                 Player1Color);
 
             // ---- 右上：2P ----
-            DrawPlayerPanel(new Rect(width - 240f, 10f, 230f, 100f), "2P", player2, false, "重力↓ OK", canFlipDown,
+            DrawPlayerPanel(new Rect(width - 240f, 10f, 230f, 100f), "2P", _player2, false, "重力↓ OK", canFlipDown,
                 Player2Color);
 
             // ---- 中央上：重力・撃破数・ステート ----
@@ -400,18 +418,18 @@ namespace GravityGame.Mock
             if (state == GameState.Chase)
             {
                 GetBossLostState(out float lostProgress, out bool isLostWarning);
-                if (isLostWarning || lostProgress > 0.001f)
+                if (isLostWarning || lostProgress > BossLostVisibleThreshold)
                 {
                     DrawBossLostWarning(new Rect(width * 0.5f - 260f, 150f, 520f, 64f), lostProgress);
                 }
             }
 
             // ---- MULTI CRUSH の表示 ----
-            if (multiCrushTimer > 0f)
+            if (_multiCrushTimer > 0f)
             {
                 Rect bannerRect = new Rect(width * 0.5f - 220f, 225f, 440f, 60f);
                 GUI.Box(bannerRect, GUIContent.none);
-                GUI.Label(bannerRect, $"MULTI CRUSH x{multiCrushCount}!", bannerStyle);
+                GUI.Label(bannerRect, $"MULTI CRUSH x{_multiCrushCount}!", _bannerStyle);
             }
 
             // ---- ボスの HP バー（ボス戦中だけ。操作説明の上に出す） ----
@@ -432,10 +450,10 @@ namespace GravityGame.Mock
 
             Color oldColor = GUI.color;
             GUI.color = Color.yellow;
-            GUI.Label(new Rect(box.x, box.y + 25f, box.width, 60f), "STAGE CLEAR! ボス撃破！", titleStyle);
+            GUI.Label(new Rect(box.x, box.y + 25f, box.width, 60f), "STAGE CLEAR! ボス撃破！", _titleStyle);
             GUI.color = oldColor;
 
-            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f), $"倒した敵: {defeatedEnemies} 体", centerStyle);
+            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f), $"倒した敵: {_defeatedEnemies} 体", _centerStyle);
 
             DrawRetryButton(new Rect(box.x + box.width * 0.5f - 120f, box.y + 145f, 240f, 56f));
         }
@@ -449,15 +467,15 @@ namespace GravityGame.Mock
             DrawDarkBox(box);
 
             Color oldColor = GUI.color;
-            GUI.color = new Color(1f, 0.35f, 0.35f);
-            GUI.Label(new Rect(box.x, box.y + 25f, box.width, 60f), "GAME OVER", titleStyle);
+            GUI.color = GameOverTextColor;
+            GUI.Label(new Rect(box.x, box.y + 25f, box.width, 60f), "GAME OVER", _titleStyle);
             GUI.color = oldColor;
 
             // 2人とも倒れていたら「全滅」、そうでなければ「ボスを見失った」
-            bool player1Down = player1 == null || !player1.IsAlive;
-            bool player2Down = player2 == null || !player2.IsAlive;
-            string reason = player1Down && player2Down ? "プレイヤー全滅..." : "ボスを見失った...";
-            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f), reason, centerStyle);
+            bool isPlayer1Down = _player1 == null || !_player1.IsAlive;
+            bool isPlayer2Down = _player2 == null || !_player2.IsAlive;
+            string reason = isPlayer1Down && isPlayer2Down ? "プレイヤー全滅..." : "ボスを見失った...";
+            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f), reason, _centerStyle);
 
             DrawRetryButton(new Rect(box.x + box.width * 0.5f - 120f, box.y + 145f, 240f, 56f));
         }
@@ -465,7 +483,7 @@ namespace GravityGame.Mock
         /// <summary>やり直しボタン（R キーと同じ）。</summary>
         private void DrawRetryButton(Rect area)
         {
-            if (GUI.Button(area, "[R] Retry", buttonStyle))
+            if (GUI.Button(area, "[R] Retry", _buttonStyle))
             {
                 ReloadScene();
             }
@@ -483,28 +501,28 @@ namespace GravityGame.Mock
 
             if (player == null)
             {
-                GUI.Label(new Rect(x, y, innerWidth, 24f), $"{title}: (未設定)", labelStyle);
+                GUI.Label(new Rect(x, y, innerWidth, 24f), $"{title}: (未設定)", _labelStyle);
                 return;
             }
 
             // HP
             GetPlayerHp(player, isPlayer1, out int hp, out int maxHp);
             string hpText = player.IsAlive ? $"HP {hp} / {maxHp}" : "DOWN...";
-            GUI.Label(new Rect(x, y, innerWidth, 24f), $"{title}  {hpText}", labelStyle);
+            GUI.Label(new Rect(x, y, innerWidth, 24f), $"{title}  {hpText}", _labelStyle);
 
             // 溜めバー（満タンになったら黄色）
             float charge = player.ChargeRatio;
-            GUI.Label(new Rect(x, y + 26f, 60f, 22f), "Charge", labelStyle);
+            GUI.Label(new Rect(x, y + 26f, 60f, 22f), "Charge", _labelStyle);
             Color chargeColor = player.IsFullyCharged ? Color.yellow : barColor;
             DrawBar(new Rect(x + 62f, y + 31f, innerWidth - 112f, 14f), charge, chargeColor);
-            GUI.Label(new Rect(x + innerWidth - 46f, y + 26f, 50f, 22f), $"{Mathf.RoundToInt(charge * 100f)}%",
-                labelStyle);
+            GUI.Label(new Rect(x + innerWidth - 46f, y + 26f, 50f, 22f), $"{Mathf.RoundToInt(charge * PercentScale)}%",
+                _labelStyle);
 
             // 重力反転できるか
             string flipText = canFlip ? $"● {flipLabel}" : "○ 待機中";
             Color oldColor = GUI.color;
             GUI.color = canFlip ? Color.green : Color.gray;
-            GUI.Label(new Rect(x, y + 54f, innerWidth, 24f), flipText, labelStyle);
+            GUI.Label(new Rect(x, y + 54f, innerWidth, 24f), flipText, _labelStyle);
             GUI.color = oldColor;
         }
 
@@ -518,21 +536,21 @@ namespace GravityGame.Mock
             float innerWidth = area.width - 20f;
 
             // 重力の向き
-            GUI.Label(new Rect(x, y, innerWidth, 24f), $"重力: {directionText}", centerStyle);
+            GUI.Label(new Rect(x, y, innerWidth, 24f), $"重力: {directionText}", _centerStyle);
 
             // クールタイムのバー
-            GUI.Label(new Rect(x, y + 26f, 80f, 22f), "Cooldown", labelStyle);
-            DrawBar(new Rect(x + 85f, y + 31f, innerWidth - 85f, 14f), cooldown, new Color(0.7f, 0.5f, 1f));
+            GUI.Label(new Rect(x, y + 26f, 80f, 22f), "Cooldown", _labelStyle);
+            DrawBar(new Rect(x + 85f, y + 31f, innerWidth - 85f, 14f), cooldown, CooldownBarColor);
 
             // ステートと撃破数
-            GUI.Label(new Rect(x, y + 50f, innerWidth, 24f), $"State: {state}   撃破: {defeatedEnemies}", centerStyle);
+            GUI.Label(new Rect(x, y + 50f, innerWidth, 24f), $"State: {state}   撃破: {_defeatedEnemies}", _centerStyle);
 
             // 最後に倒した方法
-            if (lastDefeatTimer > 0f)
+            if (_lastDefeatTimer > 0f)
             {
                 Color oldColor = GUI.color;
                 GUI.color = Color.yellow;
-                GUI.Label(new Rect(x, y + 76f, innerWidth, 24f), lastDefeatMessage, centerStyle);
+                GUI.Label(new Rect(x, y + 76f, innerWidth, 24f), _lastDefeatMessage, _centerStyle);
                 GUI.color = oldColor;
             }
         }
@@ -544,7 +562,7 @@ namespace GravityGame.Mock
 
             Color oldColor = GUI.color;
             GUI.color = WarningColor;
-            GUI.Label(new Rect(area.x, area.y + 4f, area.width, 28f), "⚠ ボスを見失いそう！急いで追え！", centerStyle);
+            GUI.Label(new Rect(area.x, area.y + 4f, area.width, 28f), "⚠ ボスを見失いそう！急いで追え！", _centerStyle);
             GUI.color = oldColor;
 
             DrawBar(new Rect(area.x + 20f, area.y + 38f, area.width - 40f, 16f), progress, WarningColor);
@@ -555,7 +573,7 @@ namespace GravityGame.Mock
         {
             DrawDarkBox(area);
 
-            GUI.Label(new Rect(area.x, area.y + 2f, area.width, 24f), $"BOSS HP: {hp} / {maxHp}", centerStyle);
+            GUI.Label(new Rect(area.x, area.y + 2f, area.width, 24f), $"BOSS HP: {hp} / {maxHp}", _centerStyle);
 
             float ratio = maxHp > 0 ? (float)hp / maxHp : 0f;
             DrawBar(new Rect(area.x + 20f, area.y + 28f, area.width - 40f, 16f), ratio, BossHpColor);
@@ -583,7 +601,7 @@ namespace GravityGame.Mock
             Color oldColor = GUI.color;
 
             // 背景（暗い灰色）
-            GUI.color = new Color(0.15f, 0.15f, 0.15f, 0.9f);
+            GUI.color = BarBackgroundColor;
             GUI.DrawTexture(area, Texture2D.whiteTexture);
 
             // 中身
@@ -597,30 +615,30 @@ namespace GravityGame.Mock
         /// <summary>文字の見た目を作る（GUI.skin は OnGUI の中でしか使えないので、ここで作る）。</summary>
         private void CreateStylesIfNeeded()
         {
-            if (labelStyle != null)
+            if (_labelStyle != null)
             {
                 return;
             }
 
-            labelStyle = new GUIStyle(GUI.skin.label);
-            labelStyle.fontSize = 16;
-            labelStyle.normal.textColor = Color.white;
+            _labelStyle = new GUIStyle(GUI.skin.label);
+            _labelStyle.fontSize = LabelFontSize;
+            _labelStyle.normal.textColor = Color.white;
 
-            centerStyle = new GUIStyle(labelStyle);
-            centerStyle.alignment = TextAnchor.MiddleCenter;
+            _centerStyle = new GUIStyle(_labelStyle);
+            _centerStyle.alignment = TextAnchor.MiddleCenter;
 
-            bannerStyle = new GUIStyle(centerStyle);
-            bannerStyle.fontSize = 34;
-            bannerStyle.fontStyle = FontStyle.Bold;
-            bannerStyle.normal.textColor = new Color(1f, 0.85f, 0.2f);
+            _bannerStyle = new GUIStyle(_centerStyle);
+            _bannerStyle.fontSize = BannerFontSize;
+            _bannerStyle.fontStyle = FontStyle.Bold;
+            _bannerStyle.normal.textColor = BannerTextColor;
 
-            titleStyle = new GUIStyle(centerStyle);
-            titleStyle.fontSize = 36;
-            titleStyle.fontStyle = FontStyle.Bold;
+            _titleStyle = new GUIStyle(_centerStyle);
+            _titleStyle.fontSize = TitleFontSize;
+            _titleStyle.fontStyle = FontStyle.Bold;
 
-            buttonStyle = new GUIStyle(GUI.skin.button);
-            buttonStyle.fontSize = 22;
-            buttonStyle.fontStyle = FontStyle.Bold;
+            _buttonStyle = new GUIStyle(GUI.skin.button);
+            _buttonStyle.fontSize = ButtonFontSize;
+            _buttonStyle.fontStyle = FontStyle.Bold;
         }
     }
 }

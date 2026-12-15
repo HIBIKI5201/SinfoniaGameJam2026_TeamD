@@ -11,47 +11,47 @@ namespace GravityGame.Mock
     {
         [Header("追いかける相手")]
         [Tooltip("追いかける対象（ふつうは 1P と 2P）。")]
-        [SerializeField] private Transform[] targets;
+        [SerializeField] private Transform[] _targets;
 
         [Header("動き")]
         [Tooltip("目標に追いつくまでのおおよその秒数。小さいほどキビキビ動く。")]
-        [SerializeField] private float smoothTime = 0.2f;
+        [SerializeField] private float _smoothTime = 0.2f;
 
         [Header("範囲")]
         [Tooltip("カメラの X 座標の最小値（ステージの左端より外を映さないため）。")]
-        [SerializeField] private float minX = -8f;
+        [SerializeField] private float _minX = -8f;
 
         [Tooltip("カメラの X 座標の最大値。")]
-        [SerializeField] private float maxX = 24f;
+        [SerializeField] private float _maxX = 24f;
 
         [Tooltip("カメラの Y 座標（固定）。")]
-        [SerializeField] private float fixedY = 0f;
+        [SerializeField] private float _fixedY = 0f;
 
         [Tooltip("カメラの Z 座標（固定）。2D ではマイナスにしておく。")]
-        [SerializeField] private float fixedZ = -10f;
+        [SerializeField] private float _fixedZ = -10f;
 
-        private float velocityX; // SmoothDamp が使う「今の速さ」
+        private float _velocityX; // SmoothDamp が使う「今の速さ」
 
         private void LateUpdate()
         {
             // まずは生きているプレイヤーだけで平均を取る
-            bool found = TryGetAverageX(true, out float averageX);
+            bool hasFound = TryGetAverageX(true, out float averageX);
 
             // 全員倒れていたら、倒れたプレイヤーも含めて平均を取る
-            if (!found)
+            if (!hasFound)
             {
-                found = TryGetAverageX(false, out averageX);
+                hasFound = TryGetAverageX(false, out averageX);
             }
 
             // 追いかける相手が1人もいなければ動かない
-            if (!found)
+            if (!hasFound)
             {
                 return;
             }
 
-            float targetX = Mathf.Clamp(averageX, minX, maxX);
-            float newX = Mathf.SmoothDamp(transform.position.x, targetX, ref velocityX, smoothTime);
-            transform.position = new Vector3(newX, fixedY, fixedZ);
+            float targetX = Mathf.Clamp(averageX, _minX, _maxX);
+            float newX = Mathf.SmoothDamp(transform.position.x, targetX, ref _velocityX, _smoothTime);
+            transform.position = new Vector3(newX, _fixedY, _fixedZ);
         }
 
         /// <summary>
@@ -60,24 +60,24 @@ namespace GravityGame.Mock
         /// <param name="aliveOnly">true なら、倒れたプレイヤーを数えない。</param>
         /// <param name="averageX">求めた平均。</param>
         /// <returns>1人以上数えられたら true。</returns>
-        private bool TryGetAverageX(bool aliveOnly, out float averageX)
+        private bool TryGetAverageX(bool isAliveOnly, out float averageX)
         {
             averageX = 0f;
-            if (targets == null)
+            if (_targets == null)
             {
                 return false;
             }
 
             float sumX = 0f;
             int count = 0;
-            foreach (Transform target in targets)
+            foreach (Transform target in _targets)
             {
                 if (target == null)
                 {
                     continue;
                 }
 
-                if (aliveOnly)
+                if (isAliveOnly)
                 {
                     PlayerController player = target.GetComponent<PlayerController>();
                     if (player != null && !player.IsAlive)

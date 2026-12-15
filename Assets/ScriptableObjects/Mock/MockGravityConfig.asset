@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3851e1c91ace0c3448817ab5a42daf70, type: 3}
   m_Name: MockGravityConfig
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Data.GravityConfig
-  gravityStrength: 12
-  maxFallSpeed: 14
-  flipCooldown: 1
-  flipImpulse: 2
+  _gravityStrength: 12
+  _maxFallSpeed: 14
+  _flipCooldown: 1
+  _flipImpulse: 2

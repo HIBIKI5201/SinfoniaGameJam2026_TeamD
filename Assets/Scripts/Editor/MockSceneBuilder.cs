@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GravityGame.Boss;
 using GravityGame.CameraControl;
 using GravityGame.Core;
@@ -58,8 +59,8 @@ namespace GravityGame.Editor
         private const int DefaultLayerMask = 1 << 0;
 
         // プレイヤーは Ignore Raycast（2番）。
-        // ・ギミックの押し潰し（crushTargetLayers = Default）でプレイヤーが一撃で倒れない
-        // ・プレイヤーの接地判定（groundLayers = Default）で、もう1人を地面と間違えない
+        // ・ギミックの押し潰し（_crushTargetLayers = Default）でプレイヤーが一撃で倒れない
+        // ・プレイヤーの接地判定（_groundLayers = Default）で、もう1人を地面と間違えない
         // ・PlayerBullet は「撃った人と同じレイヤー（Default 以外）」を無視するので、味方に当たらない
         private const int PlayerLayer = 2;
 
@@ -89,12 +90,15 @@ namespace GravityGame.Editor
         private const int BulletOrder = 6;
 
         // 組み立て中に使う素材（BuildMockPlayScene の最初で読み込む）
-        private static Sprite squareSprite;
-        private static Sprite circleSprite;
-        private static Material spriteMaterial;
-        private static Material auraMaterial;
-        private static PhysicsMaterial2D noFrictionMaterial;
-        private static GimmickConfig gimmickConfig;
+        private static Sprite s_squareSprite;
+        private static Sprite s_circleSprite;
+        private static Material s_spriteMaterial;
+        private static Material s_auraMaterial;
+        private static PhysicsMaterial2D s_noFrictionMaterial;
+        private static GimmickConfig s_gimmickConfig;
+
+        // 設定アセットに値を入れた項目の名前（入れ忘れのチェックに使う）
+        private static readonly HashSet<string> s_writtenPropertyNames = new HashSet<string>();
 
         [MenuItem("GravityGame/Build Mock Play Scene")]
         public static void BuildMockPlayScene()
@@ -123,11 +127,12 @@ namespace GravityGame.Editor
             CreateFolderIfMissing(SceneFolder);
 
             // ---- 3. 調整値（ScriptableObject） ----
-            GravityConfig gravityConfig = LoadOrCreateAsset<GravityConfig>(GravityConfigPath, out _);
-            PlayerConfig playerConfig = LoadOrCreateAsset<PlayerConfig>(PlayerConfigPath, out _);
-            gimmickConfig = LoadOrCreateGimmickConfig();
-            EnemyConfig enemyConfig = LoadOrCreateEnemyConfig();
-            BossConfig bossConfig = LoadOrCreateBossConfig();
+            // 毎回すべての項目にテスト用の値を入れ直す（項目名が変わっても、古い値や初期値が残らないようにする）
+            GravityConfig gravityConfig = BuildGravityConfig();
+            PlayerConfig playerConfig = BuildPlayerConfig();
+            s_gimmickConfig = BuildGimmickConfig();
+            EnemyConfig enemyConfig = BuildEnemyConfig();
+            BossConfig bossConfig = BuildBossConfig();
 
             // ---- 4. 見た目の素材 ----
             LoadVisualAssets();
@@ -175,7 +180,10 @@ namespace GravityGame.Editor
                 new Vector3(24f, -4.4f, 0f), new Vector2(2.2f, 2.2f), CrateColor, 3f);
             GravityDebris debris1 = BuildGimmick<GravityDebris>("GravityDebris_1", gimmickParent,
                 new Vector3(28.5f, -4.6f, 0f), new Vector2(1.4f, 1.4f), DebrisColor, 1f);
-            SetBool(debris1, "useLifeTime", false); // テスト中に消えないように、寿命をオフにする
+            // テスト中に消えないように、寿命をオフにする
+            SerializedObject debris1So = new SerializedObject(debris1);
+            SetBool(debris1So, "_shouldUseLifeTime", false);
+            debris1So.ApplyModifiedPropertiesWithoutUndo();
             PlaceEnemy(enemyPrefab, "Enemy_A3_Floor_1", enemyParent, new Vector3(26.2f, -5.0f, 0f));
             PlaceEnemy(enemyPrefab, "Enemy_A3_Floor_2", enemyParent, new Vector3(30.2f, -5.0f, 0f));
             BuildEnemySpawner(enemyPrefab);
@@ -200,11 +208,11 @@ namespace GravityGame.Editor
 
             // ---- 13. 保存 ----
             AssetDatabase.SaveAssets();
-            bool saved = EditorSceneManager.SaveScene(scene, ScenePath);
+            bool isSaved = EditorSceneManager.SaveScene(scene, ScenePath);
 
             Debug.Log(
                 "[MockSceneBuilder] Mock シーンを作りました。\n" +
-                $"  シーン: {ScenePath}（保存{(saved ? "成功" : "失敗")}）\n" +
+                $"  シーン: {ScenePath}（保存{(isSaved ? "成功" : "失敗")}）\n" +
                 $"  設定: {ConfigFolder} に Gravity / Player / Gimmick / Enemy / Boss の5つ\n" +
                 $"  プレハブ: {BulletPrefabPath}, {EnemyPrefabPath}, {DebrisPrefabPath}, {BossProjectilePrefabPath}\n" +
                 $"  プレイヤー 2人 / 箱 {crates.Length}個 / 瓦礫 1個 / 崩れる壁 1枚 / 敵 8体 + スポナー / ボス 1体\n" +
@@ -229,15 +237,11 @@ namespace GravityGame.Editor
             AssetDatabase.CreateFolder(parent, folderName);
         }
 
-        /// <summary>
-        /// アセットを読み込む。無ければデフォルト値で新しく作る。
-        /// すでにあるときは、自分で調整した値を消さないように、そのまま使う。
-        /// </summary>
-        private static T LoadOrCreateAsset<T>(string path, out bool created) where T : ScriptableObject
+        /// <summary>アセットを読み込む。無ければ新しく作る。</summary>
+        private static T LoadOrCreateAsset<T>(string path) where T : ScriptableObject
         {
             T asset = AssetDatabase.LoadAssetAtPath<T>(path);
-            created = asset == null;
-            if (created)
+            if (asset == null)
             {
                 asset = ScriptableObject.CreateInstance<T>();
                 AssetDatabase.CreateAsset(asset, path);
@@ -245,47 +249,87 @@ namespace GravityGame.Editor
             return asset;
         }
 
-        /// <summary>ギミックの設定を読み込む。新しく作ったときだけ、テスト用の値にする。</summary>
-        private static GimmickConfig LoadOrCreateGimmickConfig()
+        /// <summary>重力の設定を作り、テスト用の値をすべての項目に入れる。</summary>
+        private static GravityConfig BuildGravityConfig()
         {
-            GimmickConfig config = LoadOrCreateAsset<GimmickConfig>(GimmickConfigPath, out bool created);
-            if (created)
-            {
-                // 短い距離の落下でも押し潰せるように、少しだけゆるくする
-                config.crushMinSpeed = 3.5f;
-                EditorUtility.SetDirty(config);
-            }
+            GravityConfig config = LoadOrCreateAsset<GravityConfig>(GravityConfigPath);
+            SerializedObject so = BeginConfig(config);
+            SetFloat(so, "_gravityStrength", 12f);
+            SetFloat(so, "_maxFallSpeed", 14f);
+            SetFloat(so, "_flipCooldown", 1.0f);
+            SetFloat(so, "_flipImpulse", 2.0f);
+            EndConfig(so);
             return config;
         }
 
-        /// <summary>敵の設定を読み込む。新しく作ったときだけ、テスト用の値にする。</summary>
-        private static EnemyConfig LoadOrCreateEnemyConfig()
+        /// <summary>プレイヤーの設定を作り、テスト用の値をすべての項目に入れる。</summary>
+        private static PlayerConfig BuildPlayerConfig()
         {
-            EnemyConfig config = LoadOrCreateAsset<EnemyConfig>(EnemyConfigPath, out bool created);
-            if (created)
-            {
-                config.maxHp = 3;
-                config.moveSpeed = 2.0f;
-                config.patrolDistance = 3.0f;
-                config.contactDamage = 1;
-                EditorUtility.SetDirty(config);
-            }
+            PlayerConfig config = LoadOrCreateAsset<PlayerConfig>(PlayerConfigPath);
+            SerializedObject so = BeginConfig(config);
+            SetFloat(so, "_moveSpeed", 7.0f);
+            SetFloat(so, "_airControlRate", 0.85f);
+            SetFloat(so, "_jumpForce", 9.5f);
+            SetFloat(so, "_groundCheckDistance", 0.15f);
+            SetInt(so, "_maxHp", 5);
+            SetFloat(so, "_invincibleDuration", 1.0f);
+            SetFloat(so, "_normalFireInterval", 0.25f);
+            SetFloat(so, "_normalBulletSpeed", 16.0f);
+            SetInt(so, "_normalDamage", 1);
+            SetFloat(so, "_chargeRequiredTime", 0.8f);
+            SetFloat(so, "_chargeBulletSpeed", 20.0f);
+            SetInt(so, "_chargeDamage", 4);
+            SetFloat(so, "_chargeBulletScale", 1.8f);
+            EndConfig(so);
             return config;
         }
 
-        /// <summary>ボスの設定を読み込む。新しく作ったときだけ、テスト用の値にする。</summary>
-        private static BossConfig LoadOrCreateBossConfig()
+        /// <summary>ギミックの設定を作り、テスト用の値をすべての項目に入れる。</summary>
+        private static GimmickConfig BuildGimmickConfig()
         {
-            BossConfig config = LoadOrCreateAsset<BossConfig>(BossConfigPath, out bool created);
-            if (created)
-            {
-                config.maxHp = 36;
-                config.chaseMoveSpeed = 3.0f;
-                config.bossLostTimeout = 8.0f;
-                config.spawnInterval = 4.5f;
-                config.attackInterval = 2.2f;
-                EditorUtility.SetDirty(config);
-            }
+            GimmickConfig config = LoadOrCreateAsset<GimmickConfig>(GimmickConfigPath);
+            SerializedObject so = BeginConfig(config);
+            SetFloat(so, "_gravityMultiplier", 1.25f);
+            // 短い距離の落下でも押し潰せるように、本番の初期値（4.5）より少しだけゆるくする
+            SetFloat(so, "_crushMinSpeed", 3.5f);
+            SetInt(so, "_crushDamage", 999);
+            SetFloat(so, "_crushKnockback", 8.0f);
+            SetInt(so, "_breakableWallMaxHp", 3);
+            SetFloat(so, "_debrisLifeTime", 12.0f);
+            EndConfig(so);
+            return config;
+        }
+
+        /// <summary>敵の設定を作り、テスト用の値をすべての項目に入れる。</summary>
+        private static EnemyConfig BuildEnemyConfig()
+        {
+            EnemyConfig config = LoadOrCreateAsset<EnemyConfig>(EnemyConfigPath);
+            SerializedObject so = BeginConfig(config);
+            SetInt(so, "_maxHp", 3);
+            SetFloat(so, "_moveSpeed", 2.0f);
+            SetFloat(so, "_gravityMultiplier", 1.0f);
+            SetFloat(so, "_patrolDistance", 3.0f);
+            SetFloat(so, "_wallCheckDistance", 0.6f);
+            SetInt(so, "_contactDamage", 1);
+            SetFloat(so, "_contactKnockback", 6.0f);
+            SetFloat(so, "_crushFlySpeed", 14.0f);
+            SetFloat(so, "_crushSpinSpeed", 720.0f);
+            SetFloat(so, "_crushDestroyDelay", 0.6f);
+            EndConfig(so);
+            return config;
+        }
+
+        /// <summary>ボスの設定を作り、テスト用の値をすべての項目に入れる。</summary>
+        private static BossConfig BuildBossConfig()
+        {
+            BossConfig config = LoadOrCreateAsset<BossConfig>(BossConfigPath);
+            SerializedObject so = BeginConfig(config);
+            SetInt(so, "_maxHp", 36);
+            SetFloat(so, "_chaseMoveSpeed", 3.0f);
+            SetFloat(so, "_bossLostTimeout", 8.0f);
+            SetFloat(so, "_spawnInterval", 4.5f);
+            SetFloat(so, "_attackInterval", 2.2f);
+            EndConfig(so);
             return config;
         }
 
@@ -293,53 +337,53 @@ namespace GravityGame.Editor
         private static void LoadVisualAssets()
         {
             // 2D Sprite パッケージの図形を使う。入っていなければ、Unity 内蔵の UI 用画像で代用する
-            squareSprite = AssetDatabase.LoadAssetAtPath<Sprite>(SquareSpritePath);
-            if (squareSprite == null)
+            s_squareSprite = AssetDatabase.LoadAssetAtPath<Sprite>(SquareSpritePath);
+            if (s_squareSprite == null)
             {
-                squareSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+                s_squareSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
             }
 
-            circleSprite = AssetDatabase.LoadAssetAtPath<Sprite>(CircleSpritePath);
-            if (circleSprite == null)
+            s_circleSprite = AssetDatabase.LoadAssetAtPath<Sprite>(CircleSpritePath);
+            if (s_circleSprite == null)
             {
-                circleSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+                s_circleSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
             }
-            if (circleSprite == null)
+            if (s_circleSprite == null)
             {
-                circleSprite = squareSprite;
+                s_circleSprite = s_squareSprite;
             }
 
             // スプライト用の光の影響を受けないマテリアル（ライトが無くてもはっきり見える）
-            spriteMaterial = AssetDatabase.GetBuiltinExtraResource<Material>("Sprites-Default.mat");
+            s_spriteMaterial = AssetDatabase.GetBuiltinExtraResource<Material>("Sprites-Default.mat");
 
             // 重力オーラのパーティクル用マテリアル
-            auraMaterial = AssetDatabase.LoadAssetAtPath<Material>(AuraMaterialPath);
-            if (auraMaterial == null)
+            s_auraMaterial = AssetDatabase.LoadAssetAtPath<Material>(AuraMaterialPath);
+            if (s_auraMaterial == null)
             {
                 Shader shader = Shader.Find("Sprites/Default");
                 if (shader != null)
                 {
-                    auraMaterial = new Material(shader);
-                    if (circleSprite != null)
+                    s_auraMaterial = new Material(shader);
+                    if (s_circleSprite != null)
                     {
-                        auraMaterial.mainTexture = circleSprite.texture; // 丸い粒にする
+                        s_auraMaterial.mainTexture = s_circleSprite.texture; // 丸い粒にする
                     }
-                    AssetDatabase.CreateAsset(auraMaterial, AuraMaterialPath);
+                    AssetDatabase.CreateAsset(s_auraMaterial, AuraMaterialPath);
                 }
                 else
                 {
-                    auraMaterial = AssetDatabase.GetBuiltinExtraResource<Material>("Default-Particle.mat");
+                    s_auraMaterial = AssetDatabase.GetBuiltinExtraResource<Material>("Default-Particle.mat");
                 }
             }
 
             // プレイヤー用の摩擦ゼロの物理マテリアル（空中で壁に張り付かないようにする）
-            noFrictionMaterial = AssetDatabase.LoadAssetAtPath<PhysicsMaterial2D>(NoFrictionPath);
-            if (noFrictionMaterial == null)
+            s_noFrictionMaterial = AssetDatabase.LoadAssetAtPath<PhysicsMaterial2D>(NoFrictionPath);
+            if (s_noFrictionMaterial == null)
             {
-                noFrictionMaterial = new PhysicsMaterial2D("MockNoFriction");
-                noFrictionMaterial.friction = 0f;
-                noFrictionMaterial.bounciness = 0f;
-                AssetDatabase.CreateAsset(noFrictionMaterial, NoFrictionPath);
+                s_noFrictionMaterial = new PhysicsMaterial2D("MockNoFriction");
+                s_noFrictionMaterial.friction = 0f;
+                s_noFrictionMaterial.bounciness = 0f;
+                AssetDatabase.CreateAsset(s_noFrictionMaterial, NoFrictionPath);
             }
         }
 
@@ -362,9 +406,9 @@ namespace GravityGame.Editor
             spriteRenderer.sprite = sprite;
             spriteRenderer.color = color;
             spriteRenderer.sortingOrder = sortingOrder;
-            if (spriteMaterial != null)
+            if (s_spriteMaterial != null)
             {
-                spriteRenderer.sharedMaterial = spriteMaterial;
+                spriteRenderer.sharedMaterial = s_spriteMaterial;
             }
 
             Vector2 spriteSize = GetSpriteSize(sprite);
@@ -405,16 +449,16 @@ namespace GravityGame.Editor
             GameObject go = new GameObject(name);
 
             SpriteRenderer spriteRenderer = go.AddComponent<SpriteRenderer>();
-            spriteRenderer.sprite = circleSprite;
+            spriteRenderer.sprite = s_circleSprite;
             spriteRenderer.color = color;
             spriteRenderer.sortingOrder = BulletOrder;
-            if (spriteMaterial != null)
+            if (s_spriteMaterial != null)
             {
-                spriteRenderer.sharedMaterial = spriteMaterial;
+                spriteRenderer.sharedMaterial = s_spriteMaterial;
             }
 
             // 見た目の直径が diameter になるように Scale を決める
-            Vector2 spriteSize = GetSpriteSize(circleSprite);
+            Vector2 spriteSize = GetSpriteSize(s_circleSprite);
             float scale = diameter / spriteSize.x;
             go.transform.localScale = new Vector3(scale, scale, 1f);
 
@@ -436,7 +480,9 @@ namespace GravityGame.Editor
             GameObject go = CreateRoundProjectileObject("PlayerBulletMock", BulletColor, 0.35f);
 
             PlayerBullet bullet = go.AddComponent<PlayerBullet>();
-            SetLayerMask(bullet, "groundLayers", DefaultLayerMask);
+            SerializedObject so = new SerializedObject(bullet);
+            SetLayerMask(so, "_groundLayers", DefaultLayerMask);
+            so.ApplyModifiedPropertiesWithoutUndo();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(go, BulletPrefabPath);
             Object.DestroyImmediate(go);
@@ -449,7 +495,9 @@ namespace GravityGame.Editor
             GameObject go = CreateRoundProjectileObject("BossProjectileMock", BossProjectileColor, 0.5f);
 
             BossProjectile projectile = go.AddComponent<BossProjectile>();
-            SetLayerMask(projectile, "groundLayers", DefaultLayerMask);
+            SerializedObject so = new SerializedObject(projectile);
+            SetLayerMask(so, "_groundLayers", DefaultLayerMask);
+            so.ApplyModifiedPropertiesWithoutUndo();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(go, BossProjectilePrefabPath);
             Object.DestroyImmediate(go);
@@ -479,15 +527,15 @@ namespace GravityGame.Editor
             // 見た目（EnemyController がこの Scale をひっくり返して、向きと上下を表す）
             Transform visualRoot = new GameObject("VisualRoot").transform;
             visualRoot.SetParent(root.transform, false);
-            CreateSpriteObject("Body", visualRoot, Vector3.zero, new Vector2(0.9f, 0.9f), EnemyColor, squareSprite,
+            CreateSpriteObject("Body", visualRoot, Vector3.zero, new Vector2(0.9f, 0.9f), EnemyColor, s_squareSprite,
                 EnemyOrder);
             CreateSpriteObject("FacingMarker", visualRoot, new Vector3(0.3f, 0.2f, 0f), new Vector2(0.25f, 0.2f),
-                Color.white, squareSprite, EnemyOrder + 1);
+                Color.white, s_squareSprite, EnemyOrder + 1);
 
             SerializedObject so = new SerializedObject(enemy);
-            so.FindProperty("config").objectReferenceValue = enemyConfig;
-            so.FindProperty("groundLayers").intValue = DefaultLayerMask;
-            so.FindProperty("visualRoot").objectReferenceValue = visualRoot;
+            SetObject(so, "_config", enemyConfig);
+            SetLayerMask(so, "_groundLayers", DefaultLayerMask);
+            SetObject(so, "_visualRoot", visualRoot);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, EnemyPrefabPath);
@@ -502,7 +550,9 @@ namespace GravityGame.Editor
                 new Vector2(1.2f, 1.2f), DebrisColor, 1.2f);
 
             // ボスがたくさん出すので、時間がたったら消えるようにする
-            SetBool(debris, "useLifeTime", true);
+            SerializedObject so = new SerializedObject(debris);
+            SetBool(so, "_shouldUseLifeTime", true);
+            so.ApplyModifiedPropertiesWithoutUndo();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(debris.gameObject, DebrisPrefabPath);
             Object.DestroyImmediate(debris.gameObject);
@@ -540,13 +590,13 @@ namespace GravityGame.Editor
 
             // ボス部屋の入口の目印（当たり判定なし。見た目だけの半透明の線）
             CreateSpriteObject("BossArena_EntranceMarker", stage, new Vector3(44f, 0f, 0f), new Vector2(0.25f, 11f),
-                ArenaMarkerColor, squareSprite, StageOrder);
+                ArenaMarkerColor, s_squareSprite, StageOrder);
         }
 
         /// <summary>動かない地形のブロックを1つ作る。</summary>
         private static void CreateBlock(string name, Transform parent, Vector3 position, Vector2 size)
         {
-            GameObject block = CreateSpriteObject(name, parent, position, size, StageColor, squareSprite, StageOrder);
+            GameObject block = CreateSpriteObject(name, parent, position, size, StageColor, s_squareSprite, StageOrder);
             block.AddComponent<BoxCollider2D>(); // スプライトの大きさに自動で合う
         }
 
@@ -572,7 +622,7 @@ namespace GravityGame.Editor
 
             BoxCollider2D box = root.AddComponent<BoxCollider2D>();
             box.size = new Vector2(0.9f, 1.3f);
-            box.sharedMaterial = noFrictionMaterial;
+            box.sharedMaterial = s_noFrictionMaterial;
 
             root.AddComponent<GravityBody2D>();
             LocalCoopInputHandler input = root.AddComponent<LocalCoopInputHandler>();
@@ -582,11 +632,11 @@ namespace GravityGame.Editor
             Transform visualRoot = new GameObject("VisualRoot").transform;
             visualRoot.SetParent(root.transform, false);
 
-            CreateSpriteObject("Body", visualRoot, Vector3.zero, new Vector2(0.9f, 1.3f), color, squareSprite,
+            CreateSpriteObject("Body", visualRoot, Vector3.zero, new Vector2(0.9f, 1.3f), color, s_squareSprite,
                 PlayerOrder);
             // 顔の向きが分かる白い目印（右上に付ける。左を向くと左上、天井に立つと下側に来る）
             CreateSpriteObject("FacingMarker", visualRoot, new Vector3(0.35f, 0.25f, 0f), new Vector2(0.3f, 0.22f),
-                Color.white, squareSprite, PlayerOrder + 1);
+                Color.white, s_squareSprite, PlayerOrder + 1);
 
             Transform firePoint = new GameObject("FirePoint").transform;
             firePoint.SetParent(visualRoot, false);
@@ -594,16 +644,16 @@ namespace GravityGame.Editor
 
             // private な [SerializeField] は SerializedObject を通して設定する
             SerializedObject inputSo = new SerializedObject(input);
-            inputSo.FindProperty("playerId").intValue = (int)id;
+            SetEnum(inputSo, "_playerId", (int)id);
             inputSo.ApplyModifiedPropertiesWithoutUndo();
 
             SerializedObject playerSo = new SerializedObject(player);
-            playerSo.FindProperty("playerId").intValue = (int)id;
-            playerSo.FindProperty("config").objectReferenceValue = config;
-            playerSo.FindProperty("visualRoot").objectReferenceValue = visualRoot;
-            playerSo.FindProperty("firePoint").objectReferenceValue = firePoint;
-            playerSo.FindProperty("bulletPrefab").objectReferenceValue = bulletPrefab;
-            playerSo.FindProperty("groundLayers").intValue = DefaultLayerMask;
+            SetEnum(playerSo, "_playerId", (int)id);
+            SetObject(playerSo, "_config", config);
+            SetObject(playerSo, "_visualRoot", visualRoot);
+            SetObject(playerSo, "_firePoint", firePoint);
+            SetObject(playerSo, "_bulletPrefab", bulletPrefab);
+            SetLayerMask(playerSo, "_groundLayers", DefaultLayerMask);
             playerSo.ApplyModifiedPropertiesWithoutUndo();
 
             // プレイヤーは子どもも含めて Ignore Raycast レイヤーにする（理由は PlayerLayer のコメント参照）
@@ -640,12 +690,12 @@ namespace GravityGame.Editor
 
             EnemySpawner spawner = go.AddComponent<EnemySpawner>();
             SerializedObject so = new SerializedObject(spawner);
-            so.FindProperty("enemyPrefab").objectReferenceValue = enemyPrefab;
-            SetObjectArray(so, "spawnPoints", new Object[] { spawnPoint1, spawnPoint2 });
-            so.FindProperty("spawnInterval").floatValue = 6.0f;
-            so.FindProperty("maxAliveCount").intValue = 2;
-            so.FindProperty("autoSpawnOnPlay").boolValue = true;
-            so.FindProperty("spawnOnStart").boolValue = false;
+            SetObject(so, "_enemyPrefab", enemyPrefab);
+            SetObjectArray(so, "_spawnPoints", new Object[] { spawnPoint1, spawnPoint2 });
+            SetFloat(so, "_spawnInterval", 6.0f);
+            SetInt(so, "_maxAliveCount", 2);
+            SetBool(so, "_shouldAutoSpawnOnPlay", true);
+            SetBool(so, "_shouldSpawnOnStart", false);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return spawner;
@@ -658,7 +708,7 @@ namespace GravityGame.Editor
         private static T BuildGimmick<T>(string name, Transform parent, Vector3 position, Vector2 size, Color color,
             float mass) where T : GravityObjectBase
         {
-            GameObject go = CreateSpriteObject(name, parent, position, size, color, squareSprite, GimmickOrder);
+            GameObject go = CreateSpriteObject(name, parent, position, size, color, s_squareSprite, GimmickOrder);
 
             Rigidbody2D rb = go.AddComponent<Rigidbody2D>();
             rb.gravityScale = 0f;
@@ -673,9 +723,9 @@ namespace GravityGame.Editor
             ParticleSystem aura = CreateGravityAura(go.transform);
 
             SerializedObject so = new SerializedObject(gimmick);
-            so.FindProperty("config").objectReferenceValue = gimmickConfig;
-            so.FindProperty("crushTargetLayers").intValue = DefaultLayerMask;
-            so.FindProperty("gravityAuraParticle").objectReferenceValue = aura;
+            SetObject(so, "_config", s_gimmickConfig);
+            SetLayerMask(so, "_crushTargetLayers", DefaultLayerMask);
+            SetObject(so, "_gravityAuraParticle", aura);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return gimmick;
@@ -722,7 +772,7 @@ namespace GravityGame.Editor
             colorOverLifetime.color = new ParticleSystem.MinMaxGradient(gradient);
 
             ParticleSystemRenderer particleRenderer = go.GetComponent<ParticleSystemRenderer>();
-            particleRenderer.sharedMaterial = auraMaterial;
+            particleRenderer.sharedMaterial = s_auraMaterial;
             particleRenderer.sortingOrder = AuraOrder; // 物の後ろに出して、ふちが光って見えるようにする
 
             return particle;
@@ -759,9 +809,9 @@ namespace GravityGame.Editor
             Transform visualRoot = new GameObject("VisualRoot").transform;
             visualRoot.SetParent(root.transform, false);
             GameObject body = CreateSpriteObject("Body", visualRoot, Vector3.zero, new Vector2(2.2f, 2.2f), BossColor,
-                squareSprite, BossOrder);
+                s_squareSprite, BossOrder);
             CreateSpriteObject("Eye", visualRoot, new Vector3(0.55f, 0.35f, 0f), new Vector2(0.5f, 0.4f),
-                BossEyeColor, squareSprite, BossOrder + 1);
+                BossEyeColor, s_squareSprite, BossOrder + 1);
             bodyRenderer = body.GetComponent<SpriteRenderer>();
 
             // 敵や瓦礫を出す位置（ボスの当たり判定の外にして、出てすぐ重ならないようにする）
@@ -794,23 +844,23 @@ namespace GravityGame.Editor
             });
 
             SerializedObject so = new SerializedObject(boss);
-            so.FindProperty("config").objectReferenceValue = bossConfig;
-            so.FindProperty("visualRoot").objectReferenceValue = visualRoot;
-            so.FindProperty("chaseDamageAllowed").boolValue = true;
-            so.FindProperty("crushDamage").intValue = 6;
-            SetObjectArray(so, "chaseWaypoints", chaseWaypoints);
+            SetObject(so, "_config", bossConfig);
+            SetObject(so, "_visualRoot", visualRoot);
+            SetBool(so, "_canTakeDamageInChase", true);
+            SetInt(so, "_crushDamage", 6);
+            SetObjectArray(so, "_chaseWaypoints", chaseWaypoints);
             // 最後の地点ではボス戦に入らず、プレイヤーがボス部屋に入るのを待つ（BossArenaTrigger で始める）
-            so.FindProperty("autoEnterBattleAtLastWaypoint").boolValue = false;
-            so.FindProperty("enemyPrefab").objectReferenceValue = enemyPrefab;
-            so.FindProperty("debrisPrefab").objectReferenceValue = debrisPrefab;
-            so.FindProperty("spawnPoint").objectReferenceValue = spawnPoint;
-            so.FindProperty("maxSpawnedEnemies").intValue = 3;
-            SetObjectArray(so, "battleWaypoints", battleWaypoints);
-            so.FindProperty("battleMoveSpeed").floatValue = 3.2f;
-            so.FindProperty("projectilePrefab").objectReferenceValue = projectilePrefab;
-            so.FindProperty("firePoint").objectReferenceValue = firePoint;
-            so.FindProperty("projectileSpeed").floatValue = 8.5f;
-            so.FindProperty("projectileDamage").intValue = 1;
+            SetBool(so, "_shouldAutoEnterBattleAtLastWaypoint", false);
+            SetObject(so, "_enemyPrefab", enemyPrefab);
+            SetObject(so, "_debrisPrefab", debrisPrefab);
+            SetObject(so, "_spawnPoint", spawnPoint);
+            SetInt(so, "_maxSpawnedEnemies", 3);
+            SetObjectArray(so, "_battleWaypoints", battleWaypoints);
+            SetFloat(so, "_battleMoveSpeed", 3.2f);
+            SetObject(so, "_projectilePrefab", projectilePrefab);
+            SetObject(so, "_firePoint", firePoint);
+            SetFloat(so, "_projectileSpeed", 8.5f);
+            SetInt(so, "_projectileDamage", 1);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return boss;
@@ -843,7 +893,7 @@ namespace GravityGame.Editor
             go.transform.position = new Vector3(58f, 0f, 0f);
 
             // トリガーはプレイヤーと同じ Ignore Raycast レイヤーにする。
-            // Default のままだと、弾（groundLayers = Default）がボス部屋に入った瞬間に「地形」とみなして消えてしまうため。
+            // Default のままだと、弾（_groundLayers = Default）がボス部屋に入った瞬間に「地形」とみなして消えてしまうため。
             go.layer = PlayerLayer;
 
             // X = +44 〜 +72 のボス部屋全体をおおう
@@ -853,18 +903,18 @@ namespace GravityGame.Editor
 
             BossArenaTrigger trigger = go.AddComponent<BossArenaTrigger>();
             SerializedObject triggerSo = new SerializedObject(trigger);
-            triggerSo.FindProperty("bossController").objectReferenceValue = boss;
-            triggerSo.FindProperty("requireBothPlayers").boolValue = false;
+            SetObject(triggerSo, "_bossController", boss);
+            SetBool(triggerSo, "_shouldRequireBothPlayers", false);
             triggerSo.ApplyModifiedPropertiesWithoutUndo();
 
             MockBossArenaBridge bridge = go.AddComponent<MockBossArenaBridge>();
             SerializedObject bridgeSo = new SerializedObject(bridge);
-            bridgeSo.FindProperty("bossArenaTrigger").objectReferenceValue = trigger;
-            bridgeSo.FindProperty("bossController").objectReferenceValue = boss;
-            bridgeSo.FindProperty("coopCamera").objectReferenceValue = coopCamera;
-            bridgeSo.FindProperty("arenaCenter").vector2Value = new Vector2(58f, 0f);
-            bridgeSo.FindProperty("arenaOrthoSize").floatValue = 7.8f;
-            bridgeSo.FindProperty("bossSpriteRenderer").objectReferenceValue = bossBodyRenderer;
+            SetObject(bridgeSo, "_bossArenaTrigger", trigger);
+            SetObject(bridgeSo, "_bossController", boss);
+            SetObject(bridgeSo, "_coopCamera", coopCamera);
+            SetVector2(bridgeSo, "_arenaCenter", new Vector2(58f, 0f));
+            SetFloat(bridgeSo, "_arenaOrthoSize", 7.8f);
+            SetObject(bridgeSo, "_bossSpriteRenderer", bossBodyRenderer);
             bridgeSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -954,15 +1004,15 @@ namespace GravityGame.Editor
             // ---- 2人用カメラの制御 ----
             CoopCameraController coopCamera = cameraObject.AddComponent<CoopCameraController>();
             SerializedObject so = new SerializedObject(coopCamera);
-            so.FindProperty("targetGroup").objectReferenceValue = targetGroup;
-            so.FindProperty("cinemachineCamera").objectReferenceValue = cinemachineCamera;
-            so.FindProperty("fallbackCamera").objectReferenceValue = mainCamera;
-            SetObjectArray(so, "players", new Object[] { player1, player2 });
-            so.FindProperty("paddingX").floatValue = 4.5f;
-            so.FindProperty("paddingY").floatValue = 2.5f;
-            so.FindProperty("minOrthoSize").floatValue = 7.2f;
-            so.FindProperty("maxOrthoSize").floatValue = 9.5f;
-            so.FindProperty("zoomSmoothTime").floatValue = 0.35f;
+            SetObject(so, "_targetGroup", targetGroup);
+            SetObject(so, "_cinemachineCamera", cinemachineCamera);
+            SetObject(so, "_fallbackCamera", mainCamera);
+            SetObjectArray(so, "_players", new Object[] { player1, player2 });
+            SetFloat(so, "_paddingX", 4.5f);
+            SetFloat(so, "_paddingY", 2.5f);
+            SetFloat(so, "_minOrthoSize", 7.2f);
+            SetFloat(so, "_maxOrthoSize", 9.5f);
+            SetFloat(so, "_zoomSmoothTime", 0.35f);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return coopCamera;
@@ -983,13 +1033,13 @@ namespace GravityGame.Editor
             // ---- ゲームの進行（タイトルから始める） ----
             InGameManager gameManager = go.AddComponent<InGameManager>();
             SerializedObject managerSo = new SerializedObject(gameManager);
-            managerSo.FindProperty("initialState").intValue = (int)GameState.Title;
+            SetEnum(managerSo, "_initialState", (int)GameState.Title);
             managerSo.ApplyModifiedPropertiesWithoutUndo();
 
             // ---- 重力 ----
             GravityController gravityController = go.AddComponent<GravityController>();
             SerializedObject gravitySo = new SerializedObject(gravityController);
-            gravitySo.FindProperty("config").objectReferenceValue = gravityConfig;
+            SetObject(gravitySo, "_config", gravityConfig);
             gravitySo.ApplyModifiedPropertiesWithoutUndo();
 
             // ---- 演出（ヒットストップ・画面揺れ） ----
@@ -1013,15 +1063,15 @@ namespace GravityGame.Editor
 
             GameFeedbackHub feedbackHub = go.AddComponent<GameFeedbackHub>();
             SerializedObject feedbackSo = new SerializedObject(feedbackHub);
-            feedbackSo.FindProperty("impulseSource").objectReferenceValue = impulseSource;
+            SetObject(feedbackSo, "_impulseSource", impulseSource);
             feedbackSo.ApplyModifiedPropertiesWithoutUndo();
 
             // ---- 本番の HUD（画面の部品は無いので、データ（Model）だけを使う） ----
             HudPresenter hudPresenter = go.AddComponent<HudPresenter>();
             SerializedObject presenterSo = new SerializedObject(hudPresenter);
-            presenterSo.FindProperty("player1").objectReferenceValue = player1;
-            presenterSo.FindProperty("player2").objectReferenceValue = player2;
-            presenterSo.FindProperty("bossController").objectReferenceValue = boss;
+            SetObject(presenterSo, "_player1", player1);
+            SetObject(presenterSo, "_player2", player2);
+            SetObject(presenterSo, "_bossController", boss);
             presenterSo.ApplyModifiedPropertiesWithoutUndo();
 
             // ---- 画面の切り替え（TMP を使わず、空のパネルで代わりにする） ----
@@ -1030,12 +1080,12 @@ namespace GravityGame.Editor
             // ---- テスト用の HUD（OnGUI） ----
             MockPlayHud hud = go.AddComponent<MockPlayHud>();
             SerializedObject hudSo = new SerializedObject(hud);
-            hudSo.FindProperty("player1").objectReferenceValue = player1;
-            hudSo.FindProperty("player2").objectReferenceValue = player2;
-            hudSo.FindProperty("bossController").objectReferenceValue = boss;
-            hudSo.FindProperty("hudPresenter").objectReferenceValue = hudPresenter;
-            hudSo.FindProperty("gameFlowUI").objectReferenceValue = gameFlowUI;
-            SetObjectArray(hudSo, "crates", crates);
+            SetObject(hudSo, "_player1", player1);
+            SetObject(hudSo, "_player2", player2);
+            SetObject(hudSo, "_bossController", boss);
+            SetObject(hudSo, "_hudPresenter", hudPresenter);
+            SetObject(hudSo, "_gameFlowUI", gameFlowUI);
+            SetObjectArray(hudSo, "_crates", crates);
             hudSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -1056,11 +1106,11 @@ namespace GravityGame.Editor
 
             GameFlowUI gameFlowUI = managers.gameObject.AddComponent<GameFlowUI>();
             SerializedObject so = new SerializedObject(gameFlowUI);
-            so.FindProperty("titlePanel").objectReferenceValue = titlePanel;
-            so.FindProperty("hudPanel").objectReferenceValue = hudPanel;
-            so.FindProperty("clearPanel").objectReferenceValue = clearPanel;
-            so.FindProperty("gameOverPanel").objectReferenceValue = gameOverPanel;
-            so.FindProperty("creditsPanel").objectReferenceValue = creditsPanel;
+            SetObject(so, "_titlePanel", titlePanel);
+            SetObject(so, "_hudPanel", hudPanel);
+            SetObject(so, "_clearPanel", clearPanel);
+            SetObject(so, "_gameOverPanel", gameOverPanel);
+            SetObject(so, "_creditsPanel", creditsPanel);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return gameFlowUI;
@@ -1078,10 +1128,92 @@ namespace GravityGame.Editor
         // SerializedObject の小さな便利関数
         // =====================================================================
 
-        /// <summary>配列（List も可）の [SerializeField] に、まとめて値を入れる（Apply は呼び出し側で行う）。</summary>
+        // 下の Set〇〇 関数は、値を入れるだけで Apply はしない（呼び出し側で ApplyModifiedPropertiesWithoutUndo を呼ぶ）。
+        // 項目が見つからない・型が違うときは、黙って無視せずにエラーを出して組み立てを止める。
+
+        /// <summary>
+        /// [SerializeField] の項目を名前で探す。
+        /// 見つからない、または型が違うときは、エラーを出して例外で止める（名前の変更に気づけるようにする）。
+        /// </summary>
+        private static SerializedProperty FindPropertyOrThrow(SerializedObject so, string propertyName,
+            SerializedPropertyType expectedType)
+        {
+            string targetName = so.targetObject.GetType().Name;
+
+            SerializedProperty property = so.FindProperty(propertyName);
+            if (property == null)
+            {
+                string message = $"[MockSceneBuilder] {targetName} に [SerializeField] \"{propertyName}\" が見つかりません。" +
+                    "本番スクリプトのフィールド名が変わっていないか確認してください。";
+                Debug.LogError(message);
+                throw new System.InvalidOperationException(message);
+            }
+
+            if (property.propertyType != expectedType)
+            {
+                string message = $"[MockSceneBuilder] {targetName}.{propertyName} の型が {property.propertyType} です" +
+                    $"（{expectedType} のつもりで値を入れようとしました）。";
+                Debug.LogError(message);
+                throw new System.InvalidOperationException(message);
+            }
+
+            s_writtenPropertyNames.Add(propertyName);
+            return property;
+        }
+
+        /// <summary>int の [SerializeField] に値を入れる。</summary>
+        private static void SetInt(SerializedObject so, string propertyName, int value)
+        {
+            FindPropertyOrThrow(so, propertyName, SerializedPropertyType.Integer).intValue = value;
+        }
+
+        /// <summary>float の [SerializeField] に値を入れる。</summary>
+        private static void SetFloat(SerializedObject so, string propertyName, float value)
+        {
+            FindPropertyOrThrow(so, propertyName, SerializedPropertyType.Float).floatValue = value;
+        }
+
+        /// <summary>bool の [SerializeField] に値を入れる。</summary>
+        private static void SetBool(SerializedObject so, string propertyName, bool value)
+        {
+            FindPropertyOrThrow(so, propertyName, SerializedPropertyType.Boolean).boolValue = value;
+        }
+
+        /// <summary>enum の [SerializeField] に値を入れる（enum の数値をそのまま入れる）。</summary>
+        private static void SetEnum(SerializedObject so, string propertyName, int value)
+        {
+            FindPropertyOrThrow(so, propertyName, SerializedPropertyType.Enum).intValue = value;
+        }
+
+        /// <summary>LayerMask の [SerializeField] に値を入れる。</summary>
+        private static void SetLayerMask(SerializedObject so, string propertyName, int mask)
+        {
+            FindPropertyOrThrow(so, propertyName, SerializedPropertyType.LayerMask).intValue = mask;
+        }
+
+        /// <summary>Vector2 の [SerializeField] に値を入れる。</summary>
+        private static void SetVector2(SerializedObject so, string propertyName, Vector2 value)
+        {
+            FindPropertyOrThrow(so, propertyName, SerializedPropertyType.Vector2).vector2Value = value;
+        }
+
+        /// <summary>参照（GameObject・コンポーネント・アセット）の [SerializeField] に値を入れる。</summary>
+        private static void SetObject(SerializedObject so, string propertyName, Object value)
+        {
+            FindPropertyOrThrow(so, propertyName, SerializedPropertyType.ObjectReference).objectReferenceValue = value;
+        }
+
+        /// <summary>配列（List も可）の [SerializeField] に、まとめて参照を入れる。</summary>
         private static void SetObjectArray(SerializedObject so, string propertyName, Object[] values)
         {
-            SerializedProperty array = so.FindProperty(propertyName);
+            SerializedProperty array = FindPropertyOrThrow(so, propertyName, SerializedPropertyType.Generic);
+            if (!array.isArray)
+            {
+                string message = $"[MockSceneBuilder] {so.targetObject.GetType().Name}.{propertyName} は配列ではありません。";
+                Debug.LogError(message);
+                throw new System.InvalidOperationException(message);
+            }
+
             array.arraySize = values.Length;
             for (int i = 0; i < values.Length; i++)
             {
@@ -1089,20 +1221,40 @@ namespace GravityGame.Editor
             }
         }
 
-        /// <summary>LayerMask の [SerializeField] に値を入れる。</summary>
-        private static void SetLayerMask(Object target, string propertyName, int mask)
+        // =====================================================================
+        // 設定アセット（ScriptableObject）の書き込みと、入れ忘れのチェック
+        // =====================================================================
+
+        /// <summary>設定アセットへの書き込みを始める（どの項目に値を入れたかの記録をリセットする）。</summary>
+        private static SerializedObject BeginConfig(ScriptableObject config)
         {
-            SerializedObject so = new SerializedObject(target);
-            so.FindProperty(propertyName).intValue = mask;
-            so.ApplyModifiedPropertiesWithoutUndo();
+            s_writtenPropertyNames.Clear();
+            return new SerializedObject(config);
         }
 
-        /// <summary>bool の [SerializeField] に値を入れる。</summary>
-        private static void SetBool(Object target, string propertyName, bool value)
+        /// <summary>
+        /// 設定アセットへの書き込みを終える。
+        /// Inspector に出る項目のうち、1つでも値を入れ忘れていたらエラーを出して止める。
+        /// </summary>
+        private static void EndConfig(SerializedObject so)
         {
-            SerializedObject so = new SerializedObject(target);
-            so.FindProperty(propertyName).boolValue = value;
+            SerializedProperty property = so.GetIterator();
+            bool hasNext = property.NextVisible(true); // 最初の1つ目（m_Script）に進む
+            while (hasNext)
+            {
+                bool isScriptField = property.name == "m_Script";
+                if (!isScriptField && !s_writtenPropertyNames.Contains(property.name))
+                {
+                    string message = $"[MockSceneBuilder] {so.targetObject.name} の \"{property.name}\" に値を入れ忘れています。" +
+                        "MockSceneBuilder の Build〇〇Config に追加してください。";
+                    Debug.LogError(message);
+                    throw new System.InvalidOperationException(message);
+                }
+                hasNext = property.NextVisible(false); // 子の項目には入らず、次の項目へ進む
+            }
+
             so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(so.targetObject);
         }
     }
 }

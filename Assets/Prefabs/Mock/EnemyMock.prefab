@@ -212,8 +212,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7631722c017076847abf99dfe30eb388, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Gravity.GravityBody2D
-  isGravityEnabled: 1
-  gravityMultiplier: 1
+  _isGravityEnabled: 1
+  _gravityMultiplier: 1
 --- !u!114 &4565865495171374430
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -226,13 +226,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 33f962858c6834e4c889d36443b64f97, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Enemies.EnemyController
-  config: {fileID: 11400000, guid: 8865562369e1dbe488e7718c1b708c17, type: 2}
-  visualRoot: {fileID: 9188663505612595077}
-  groundLayers:
+  _config: {fileID: 11400000, guid: 8865562369e1dbe488e7718c1b708c17, type: 2}
+  _visualRoot: {fileID: 9188663505612595077}
+  _groundLayers:
     serializedVersion: 2
     m_Bits: 1
-  startMovingRight: 0
-  normalDestroyDelay: 0
+  _shouldStartMovingRight: 0
+  _normalDestroyDelay: 0
 --- !u!1 &1912314967118097773
 GameObject:
   m_ObjectHideFlags: 0

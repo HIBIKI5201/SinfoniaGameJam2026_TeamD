@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 479f9222940e7194290939db003e0f42, type: 3}
   m_Name: MockGimmickConfig
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Data.GimmickConfig
-  gravityMultiplier: 1.25
-  crushMinSpeed: 3.5
-  crushDamage: 999
-  crushKnockback: 8
-  breakableWallMaxHp: 3
-  debrisLifeTime: 12
+  _gravityMultiplier: 1.25
+  _crushMinSpeed: 3.5
+  _crushDamage: 999
+  _crushKnockback: 8
+  _breakableWallMaxHp: 3
+  _debrisLifeTime: 12

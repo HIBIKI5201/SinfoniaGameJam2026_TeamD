@@ -169,8 +169,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f9ef7fef14d025944b568ff740d0e174, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Player.PlayerBullet
-  lifeTime: 3
-  groundLayers:
+  _lifeTime: 3
+  _groundLayers:
     serializedVersion: 2
     m_Bits: 1
-  pierceOnCharge: 0
+  _canPierceOnCharge: 0

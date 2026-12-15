@@ -12,16 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dbf75ed9f0da81d4097e7025c185f094, type: 3}
   m_Name: MockPlayerConfig
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Data.PlayerConfig
-  moveSpeed: 7
-  airControlRate: 0.85
-  jumpForce: 9.5
-  groundCheckDistance: 0.15
-  maxHp: 5
-  invincibleDuration: 1
-  normalFireInterval: 0.25
-  normalBulletSpeed: 16
-  normalDamage: 1
-  chargeRequiredTime: 0.8
-  chargeBulletSpeed: 20
-  chargeDamage: 4
-  chargeBulletScale: 1.8
+  _moveSpeed: 7
+  _airControlRate: 0.85
+  _jumpForce: 9.5
+  _groundCheckDistance: 0.15
+  _maxHp: 5
+  _invincibleDuration: 1
+  _normalFireInterval: 0.25
+  _normalBulletSpeed: 16
+  _normalDamage: 1
+  _chargeRequiredTime: 0.8
+  _chargeBulletSpeed: 20
+  _chargeDamage: 4
+  _chargeBulletScale: 1.8
