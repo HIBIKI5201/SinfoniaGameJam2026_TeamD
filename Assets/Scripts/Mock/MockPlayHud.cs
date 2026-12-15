@@ -40,6 +40,12 @@ namespace GravityGame.Mock
         private static readonly Color CooldownBarColor = new Color(0.7f, 0.5f, 1f);
         private static readonly Color BarBackgroundColor = new Color(0.15f, 0.15f, 0.15f, 0.9f);
         private static readonly Color BannerTextColor = new Color(1f, 0.85f, 0.2f);
+        private static readonly Color TeamHpBarColor = new Color(0.25f, 0.9f, 0.45f, 1f);
+        private static readonly Color InvincibleTextColor = Color.yellow;
+        private static readonly Color DownTextColor = Color.gray;
+
+        // チームHPの割合がこれ以下になったら、バーを警告色（WarningColor）にする
+        private const float TeamHpLowRatio = 0.34f;
 
         // ---- 文字の大きさ ----
         private const int LabelFontSize = 16;
@@ -252,19 +258,26 @@ namespace GravityGame.Mock
             return GameState.Chase;
         }
 
-        /// <summary>プレイヤーの今の HP と最大 HP。</summary>
-        private void GetPlayerHp(PlayerController player, bool isPlayer1, out int hp, out int maxHp)
+        /// <summary>チーム共有の今の HP と最大 HP。</summary>
+        private void GetTeamHp(out int hp, out int maxHp)
         {
             HudModel model = GetModel();
             if (model != null)
             {
-                hp = isPlayer1 ? model.Player1Hp : model.Player2Hp;
-                maxHp = isPlayer1 ? model.Player1MaxHp : model.Player2MaxHp;
+                hp = model.TeamHp;
+                maxHp = model.TeamMaxHp;
                 return;
             }
 
-            hp = player != null ? player.CurrentHp : 0;
-            maxHp = player != null ? player.MaxHp : 0;
+            if (InGameManager.Instance != null)
+            {
+                hp = InGameManager.Instance.TeamCurrentHp;
+                maxHp = InGameManager.Instance.TeamMaxHp;
+                return;
+            }
+
+            hp = 0;
+            maxHp = 0;
         }
 
         /// <summary>重力の状態（向き・クールタイム・反転できるか）。</summary>
@@ -404,30 +417,29 @@ namespace GravityGame.Mock
             GetGravityState(out string directionText, out float cooldown, out bool canFlipUp, out bool canFlipDown);
 
             // ---- 左上：1P ----
-            DrawPlayerPanel(new Rect(10f, 10f, 230f, 100f), "1P", _player1, true, "重力↑ OK", canFlipUp,
-                Player1Color);
+            DrawPlayerPanel(new Rect(10f, 10f, 230f, 100f), "1P", _player1, "重力↑ OK", canFlipUp, Player1Color);
 
             // ---- 右上：2P ----
-            DrawPlayerPanel(new Rect(width - 240f, 10f, 230f, 100f), "2P", _player2, false, "重力↓ OK", canFlipDown,
+            DrawPlayerPanel(new Rect(width - 240f, 10f, 230f, 100f), "2P", _player2, "重力↓ OK", canFlipDown,
                 Player2Color);
 
-            // ---- 中央上：重力・撃破数・ステート ----
-            DrawCenterPanel(new Rect(width * 0.5f - 170f, 10f, 340f, 130f), directionText, cooldown, state);
+            // ---- 中央上：チームHP・重力・撃破数・ステート ----
+            DrawCenterPanel(new Rect(width * 0.5f - 170f, 10f, 340f, 156f), directionText, cooldown, state);
 
-            // ---- ボスを見失いそうな警告（追跡中だけ） ----
+            // ---- ボスを見失いそうな警告（追跡中だけ。中央パネルの下に出す） ----
             if (state == GameState.Chase)
             {
                 GetBossLostState(out float lostProgress, out bool isLostWarning);
                 if (isLostWarning || lostProgress > BossLostVisibleThreshold)
                 {
-                    DrawBossLostWarning(new Rect(width * 0.5f - 260f, 150f, 520f, 64f), lostProgress);
+                    DrawBossLostWarning(new Rect(width * 0.5f - 260f, 176f, 520f, 64f), lostProgress);
                 }
             }
 
-            // ---- MULTI CRUSH の表示 ----
+            // ---- MULTI CRUSH の表示（見失い警告の下に出す） ----
             if (_multiCrushTimer > 0f)
             {
-                Rect bannerRect = new Rect(width * 0.5f - 220f, 225f, 440f, 60f);
+                Rect bannerRect = new Rect(width * 0.5f - 220f, 250f, 440f, 60f);
                 GUI.Box(bannerRect, GUIContent.none);
                 GUI.Label(bannerRect, $"MULTI CRUSH x{_multiCrushCount}!", _bannerStyle);
             }
@@ -471,10 +483,11 @@ namespace GravityGame.Mock
             GUI.Label(new Rect(box.x, box.y + 25f, box.width, 60f), "GAME OVER", _titleStyle);
             GUI.color = oldColor;
 
-            // 2人とも倒れていたら「全滅」、そうでなければ「ボスを見失った」
-            bool isPlayer1Down = _player1 == null || !_player1.IsAlive;
-            bool isPlayer2Down = _player2 == null || !_player2.IsAlive;
-            string reason = isPlayer1Down && isPlayer2Down ? "プレイヤー全滅..." : "ボスを見失った...";
+            // チーム共有HPが 0 になっていたら「チームHP 0」、そうでなければ「ボスを見失った」
+            bool isTeamDown = InGameManager.Instance != null
+                ? !InGameManager.Instance.IsTeamAlive
+                : (_player1 == null || !_player1.IsAlive);
+            string reason = isTeamDown ? "チームHP 0..." : "ボスを見失った...";
             GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f), reason, _centerStyle);
 
             DrawRetryButton(new Rect(box.x + box.width * 0.5f - 120f, box.y + 145f, 240f, 56f));
@@ -489,9 +502,9 @@ namespace GravityGame.Mock
             }
         }
 
-        /// <summary>プレイヤー1人分の表示（HP・溜めバー・重力反転できるか）。</summary>
-        private void DrawPlayerPanel(Rect area, string title, PlayerController player, bool isPlayer1,
-            string flipLabel, bool canFlip, Color barColor)
+        /// <summary>プレイヤー1人分の表示（状態・溜めバー・重力反転できるか）。HP はチーム共有なので中央に出す。</summary>
+        private void DrawPlayerPanel(Rect area, string title, PlayerController player, string flipLabel,
+            bool canFlip, Color barColor)
         {
             GUI.Box(area, GUIContent.none);
 
@@ -505,10 +518,19 @@ namespace GravityGame.Mock
                 return;
             }
 
-            // HP
-            GetPlayerHp(player, isPlayer1, out int hp, out int maxHp);
-            string hpText = player.IsAlive ? $"HP {hp} / {maxHp}" : "DOWN...";
-            GUI.Label(new Rect(x, y, innerWidth, 24f), $"{title}  {hpText}", _labelStyle);
+            // 状態（無敵中は黄色、倒れていたら灰色）
+            string statusText = player.IsInvincible ? "無敵中!" : (player.IsAlive ? "ALIVE" : "DOWN...");
+            Color statusOldColor = GUI.color;
+            if (player.IsInvincible)
+            {
+                GUI.color = InvincibleTextColor;
+            }
+            else if (!player.IsAlive)
+            {
+                GUI.color = DownTextColor;
+            }
+            GUI.Label(new Rect(x, y, innerWidth, 24f), $"{title}  {statusText}", _labelStyle);
+            GUI.color = statusOldColor;
 
             // 溜めバー（満タンになったら黄色）
             float charge = player.ChargeRatio;
@@ -526,7 +548,7 @@ namespace GravityGame.Mock
             GUI.color = oldColor;
         }
 
-        /// <summary>中央上の表示（重力の向き・クールタイム・ステート・撃破数）。</summary>
+        /// <summary>中央上の表示（チームHP・重力の向き・クールタイム・ステート・撃破数）。</summary>
         private void DrawCenterPanel(Rect area, string directionText, float cooldown, GameState state)
         {
             GUI.Box(area, GUIContent.none);
@@ -534,6 +556,16 @@ namespace GravityGame.Mock
             float x = area.x + 10f;
             float y = area.y + 6f;
             float innerWidth = area.width - 20f;
+
+            // チーム共有HP（残り少ないときはバーを警告色にする）
+            GetTeamHp(out int teamHp, out int teamMaxHp);
+            float teamHpRatio = teamMaxHp > 0 ? (float)teamHp / teamMaxHp : 0f;
+            Color teamHpColor = teamHpRatio <= TeamHpLowRatio ? WarningColor : TeamHpBarColor;
+            GUI.Label(new Rect(x, y, 140f, 22f), $"TEAM HP {teamHp} / {teamMaxHp}", _labelStyle);
+            DrawBar(new Rect(x + 145f, y + 5f, innerWidth - 145f, 14f), teamHpRatio, teamHpColor);
+
+            // ここから下は、チームHPの行（高さ 26）の分だけ下げて並べる
+            y += 26f;
 
             // 重力の向き
             GUI.Label(new Rect(x, y, innerWidth, 24f), $"重力: {directionText}", _centerStyle);

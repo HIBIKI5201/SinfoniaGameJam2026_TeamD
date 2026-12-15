@@ -152,6 +152,9 @@ namespace GravityGame.Editor
             PlayerController player2 = BuildPlayer("Player2", PlayerId.Player2, new Vector3(-12.5f, -4.3f, 0f),
                 Player2Color, playerConfig, bulletPrefab);
 
+            // 2人をつなぐ紐（離れすぎると引き戻す。壁は貫通する）
+            BuildPlayerTether(player1, player2);
+
             // ---- 8. ギミックと敵 ----
             Transform gimmickParent = new GameObject("Gimmicks").transform;
             Transform enemyParent = new GameObject("Enemies").transform;
@@ -662,6 +665,24 @@ namespace GravityGame.Editor
             return player;
         }
 
+        /// <summary>
+        /// 2人のプレイヤーをつなぐ紐（PlayerTether）を作る。
+        /// 距離や見た目は PlayerTether の初期値をそのまま使い、2人の参照だけを入れる。
+        /// </summary>
+        private static PlayerTether BuildPlayerTether(PlayerController player1, PlayerController player2)
+        {
+            GameObject tetherGo = new GameObject("PlayerTether");
+            tetherGo.AddComponent<LineRenderer>();
+            PlayerTether tether = tetherGo.AddComponent<PlayerTether>();
+
+            SerializedObject so = new SerializedObject(tether);
+            SetObject(so, "_player1", player1);
+            SetObject(so, "_player2", player2);
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            return tether;
+        }
+
         /// <summary>敵のプレハブをシーンに1体置く（プレハブとのつながりを残す）。</summary>
         private static EnemyController PlaceEnemy(EnemyController enemyPrefab, string name, Transform parent,
             Vector3 position)
@@ -1034,6 +1055,7 @@ namespace GravityGame.Editor
             InGameManager gameManager = go.AddComponent<InGameManager>();
             SerializedObject managerSo = new SerializedObject(gameManager);
             SetEnum(managerSo, "_initialState", (int)GameState.Title);
+            SetInt(managerSo, "_teamMaxHp", 6); // 2人で共有する HP（InGameManager の初期値と同じ値を明示する）
             managerSo.ApplyModifiedPropertiesWithoutUndo();
 
             // ---- 重力 ----
@@ -1069,8 +1091,6 @@ namespace GravityGame.Editor
             // ---- 本番の HUD（画面の部品は無いので、データ（Model）だけを使う） ----
             HudPresenter hudPresenter = go.AddComponent<HudPresenter>();
             SerializedObject presenterSo = new SerializedObject(hudPresenter);
-            SetObject(presenterSo, "_player1", player1);
-            SetObject(presenterSo, "_player2", player2);
             SetObject(presenterSo, "_bossController", boss);
             presenterSo.ApplyModifiedPropertiesWithoutUndo();
 
