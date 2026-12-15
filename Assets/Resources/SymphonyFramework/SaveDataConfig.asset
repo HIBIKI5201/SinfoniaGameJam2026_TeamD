@@ -13,10 +13,18 @@ MonoBehaviour:
   m_Name: SaveDataConfig
   m_EditorClassIdentifier: SymphonyFramework::SymphonyFramework.Config.SaveDataConfig
   _loader:
+<<<<<<< HEAD
     rid: 8122196101849677826
   references:
     version: 2
     RefIds:
     - rid: 8122196101849677826
+=======
+    rid: 865770077745053698
+  references:
+    version: 2
+    RefIds:
+    - rid: 865770077745053698
+>>>>>>> 566fec0ec7903a32510c1cbbeb36d2c62325519b
       type: {class: JsonUtilityLoaderStrategy, ns: SymphonyFramework.ManuscriptModule, asm: SymphonyFramework}
       data: 
