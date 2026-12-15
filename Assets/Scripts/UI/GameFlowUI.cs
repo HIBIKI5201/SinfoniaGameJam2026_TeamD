@@ -10,39 +10,45 @@ namespace GravityGame.UI
     /// </summary>
     public class GameFlowUI : MonoBehaviour
     {
+        // 時間が普通の速さで進むときの Time.timeScale
+        private const float NormalTimeScale = 1f;
+
+        // Build Settings に入っていないシーンの buildIndex（-1 になる）
+        private const int NotInBuildSettingsIndex = -1;
+
         [Header("パネル（どれも任意）")]
         [Tooltip("タイトル画面。")]
-        [SerializeField] private GameObject titlePanel;
+        [SerializeField] private GameObject _titlePanel;
 
         [Tooltip("プレイ中の HUD（追跡パート・ボス戦）。")]
-        [SerializeField] private GameObject hudPanel;
+        [SerializeField] private GameObject _hudPanel;
 
         [Tooltip("クリア画面。")]
-        [SerializeField] private GameObject clearPanel;
+        [SerializeField] private GameObject _clearPanel;
 
         [Tooltip("ゲームオーバー画面。")]
-        [SerializeField] private GameObject gameOverPanel;
+        [SerializeField] private GameObject _gameOverPanel;
 
         [Tooltip("エンドロール（クレジット）画面。")]
-        [SerializeField] private GameObject creditsPanel;
+        [SerializeField] private GameObject _creditsPanel;
 
         [Header("シーン")]
         [Tooltip("リトライで読み込むシーン名。空なら今のシーンを読み込み直す。")]
-        [SerializeField] private string retrySceneName = "";
+        [SerializeField] private string _retrySceneName = "";
 
         [Tooltip("タイトルへ戻るときに読み込むシーン名。空ならシーンを変えずにタイトルステートに戻す。")]
-        [SerializeField] private string titleSceneName = "";
+        [SerializeField] private string _titleSceneName = "";
 
-        private InGameManager subscribedManager;
-        private bool isCreditsOpen;
+        private InGameManager _subscribedManager;
+        private bool _isCreditsOpen;
 
         private void Start()
         {
-            subscribedManager = InGameManager.Instance;
-            if (subscribedManager != null)
+            _subscribedManager = InGameManager.Instance;
+            if (_subscribedManager != null)
             {
-                subscribedManager.OnStateChanged += HandleStateChanged;
-                ShowPanelForState(subscribedManager.CurrentState);
+                _subscribedManager.OnStateChanged += HandleStateChanged;
+                ShowPanelForState(_subscribedManager.CurrentState);
             }
             else
             {
@@ -53,16 +59,16 @@ namespace GravityGame.UI
 
         private void OnDestroy()
         {
-            if (subscribedManager != null)
+            if (_subscribedManager != null)
             {
-                subscribedManager.OnStateChanged -= HandleStateChanged;
+                _subscribedManager.OnStateChanged -= HandleStateChanged;
             }
-            subscribedManager = null;
+            _subscribedManager = null;
         }
 
         private void HandleStateChanged(GameState previousState, GameState nextState)
         {
-            isCreditsOpen = false;
+            _isCreditsOpen = false;
             ShowPanelForState(nextState);
         }
 
@@ -73,11 +79,11 @@ namespace GravityGame.UI
         {
             bool isPlaying = state == GameState.Chase || state == GameState.Boss;
 
-            SetPanelActive(titlePanel, state == GameState.Title);
-            SetPanelActive(hudPanel, isPlaying);
-            SetPanelActive(clearPanel, state == GameState.Clear && !isCreditsOpen);
-            SetPanelActive(gameOverPanel, state == GameState.GameOver);
-            SetPanelActive(creditsPanel, isCreditsOpen);
+            SetPanelActive(_titlePanel, state == GameState.Title);
+            SetPanelActive(_hudPanel, isPlaying);
+            SetPanelActive(_clearPanel, state == GameState.Clear && !_isCreditsOpen);
+            SetPanelActive(_gameOverPanel, state == GameState.GameOver);
+            SetPanelActive(_creditsPanel, _isCreditsOpen);
         }
 
         // =====================================================================
@@ -96,16 +102,16 @@ namespace GravityGame.UI
         /// <summary>「リトライ」ボタン：シーンを読み込み直す。</summary>
         public void OnRetryClicked()
         {
-            Time.timeScale = 1f; // ヒットストップ中などで止まったままにならないように戻す
+            Time.timeScale = NormalTimeScale; // ヒットストップ中などで止まったままにならないように戻す
 
-            if (!string.IsNullOrEmpty(retrySceneName))
+            if (!string.IsNullOrEmpty(_retrySceneName))
             {
-                SceneManager.LoadScene(retrySceneName);
+                SceneManager.LoadScene(_retrySceneName);
                 return;
             }
 
             Scene current = SceneManager.GetActiveScene();
-            if (current.buildIndex >= 0)
+            if (current.buildIndex != NotInBuildSettingsIndex)
             {
                 SceneManager.LoadScene(current.buildIndex);
             }
@@ -118,15 +124,15 @@ namespace GravityGame.UI
         /// <summary>「タイトルへ」ボタン：タイトルシーンへ移動、またはタイトルステートに戻す。</summary>
         public void OnReturnToTitleClicked()
         {
-            Time.timeScale = 1f;
+            Time.timeScale = NormalTimeScale;
 
-            if (!string.IsNullOrEmpty(titleSceneName))
+            if (!string.IsNullOrEmpty(_titleSceneName))
             {
-                SceneManager.LoadScene(titleSceneName);
+                SceneManager.LoadScene(_titleSceneName);
                 return;
             }
 
-            isCreditsOpen = false;
+            _isCreditsOpen = false;
             if (InGameManager.Instance != null)
             {
                 InGameManager.Instance.ChangeState(GameState.Title);
@@ -136,15 +142,15 @@ namespace GravityGame.UI
         /// <summary>「エンドロール」ボタン：クリア画面からエンドロールを表示する。</summary>
         public void OnShowCreditsClicked()
         {
-            isCreditsOpen = true;
-            SetPanelActive(clearPanel, false);
-            SetPanelActive(creditsPanel, true);
+            _isCreditsOpen = true;
+            SetPanelActive(_clearPanel, false);
+            SetPanelActive(_creditsPanel, true);
         }
 
         /// <summary>「閉じる」ボタン：エンドロールを閉じて元の画面に戻す。</summary>
         public void OnCloseCreditsClicked()
         {
-            isCreditsOpen = false;
+            _isCreditsOpen = false;
 
             GameState state = GameState.Clear;
             if (InGameManager.Instance != null)
@@ -165,11 +171,11 @@ namespace GravityGame.UI
         }
 
         /// <summary>パネルの表示を切り替える（null なら何もしない）。</summary>
-        private static void SetPanelActive(GameObject panel, bool active)
+        private static void SetPanelActive(GameObject panel, bool isActive)
         {
-            if (panel != null && panel.activeSelf != active)
+            if (panel != null && panel.activeSelf != isActive)
             {
-                panel.SetActive(active);
+                panel.SetActive(isActive);
             }
         }
     }

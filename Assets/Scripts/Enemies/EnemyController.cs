@@ -18,24 +18,41 @@ namespace GravityGame.Enemies
         // 向きを変えた直後、すぐにまた向きを変えてガタガタしないための待ち時間
         private const float TurnCooldown = 0.2f;
 
+        // 向きを表す値（右 = 1, 左 = -1）。Scale の X の符号にもそのまま使う
+        private const int FacingRight = 1;
+        private const int FacingLeft = -1;
+
+        // 押された向きがこれより小さいときは「横向きの力が無い」とみなす
+        private const float KnockbackSideThreshold = 0.01f;
+
+        // 圧殺で吹き飛ぶときの、横方向の強さ（頭上方向を 1 としたときの割合。斜め上に飛ばす）
+        private const float CrushFlySideRate = 0.6f;
+
+        // 接触でプレイヤーを押し返すとき、頭上方向に浮かせる強さ（横に押す強さに対する割合）
+        private const float ContactKnockbackUpRate = 0.5f;
+
+        // 見た目の Scale の Y の符号（重力が下なら正立 +1、上なら逆さま -1）
+        private const float UprightScaleSign = 1f;
+        private const float UpsideDownScaleSign = -1f;
+
         [Header("設定")]
         [Tooltip("敵の調整値。未設定ならデフォルト値で動く。")]
-        [SerializeField] private EnemyConfig config;
+        [SerializeField] private EnemyConfig _config;
 
         [Header("見た目")]
         [Tooltip("向きや上下反転に合わせて Scale を変える見た目のルート。未設定なら自分自身。")]
-        [SerializeField] private Transform visualRoot;
+        [SerializeField] private Transform _visualRoot;
 
         [Header("移動")]
         [Tooltip("壁として扱うレイヤー（ぶつかったら向きを変える）。")]
-        [SerializeField] private LayerMask groundLayers;
+        [SerializeField] private LayerMask _groundLayers;
 
         [Tooltip("最初に歩く向き。ON なら右、OFF なら左。")]
-        [SerializeField] private bool startMovingRight = false;
+        [SerializeField] private bool _shouldStartMovingRight = false;
 
         [Header("撃破")]
         [Tooltip("弾で倒されたとき、消えるまでの秒数。0 ならすぐ消える。")]
-        [SerializeField] private float normalDestroyDelay = 0f;
+        [SerializeField] private float _normalDestroyDelay = 0f;
 
         // ---- イベント ----
 
@@ -54,7 +71,7 @@ namespace GravityGame.Enemies
         public int CurrentHp { get; private set; }
 
         /// <summary>最大 HP。</summary>
-        public int MaxHp => config.maxHp;
+        public int MaxHp => _config.MaxHp;
 
         /// <summary>生きているなら true。</summary>
         public bool IsAlive => CurrentHp > 0;
@@ -63,13 +80,13 @@ namespace GravityGame.Enemies
         public bool WasCrushed { get; private set; }
 
         // ---- 内部で使う変数 ----
-        private Rigidbody2D rb;
-        private GravityBody2D gravityBody;
-        private Collider2D bodyCollider;
+        private Rigidbody2D _rigidbody;
+        private GravityBody2D _gravityBody;
+        private Collider2D _bodyCollider;
 
-        private int facing = -1;          // 向き（右 = 1, 左 = -1）
-        private float startX;             // 巡回の中心になる X 座標
-        private float turnCooldownTimer;  // 向きを変えた後の待ち時間
+        private int _facing = FacingLeft; // 向き（FacingRight か FacingLeft）
+        private float _startX;            // 巡回の中心になる X 座標
+        private float _turnCooldownTimer; // 向きを変えた後の待ち時間
 
         /// <summary>
         /// 「ドメインリロードなしでプレイ開始」の設定でも、前回のプレイの購読が残らないように static イベントを空にする。
@@ -82,38 +99,38 @@ namespace GravityGame.Enemies
 
         private void Awake()
         {
-            rb = GetComponent<Rigidbody2D>();
-            gravityBody = GetComponent<GravityBody2D>();
-            bodyCollider = GetComponent<Collider2D>();
+            _rigidbody = GetComponent<Rigidbody2D>();
+            _gravityBody = GetComponent<GravityBody2D>();
+            _bodyCollider = GetComponent<Collider2D>();
 
             // 回転して転がらないようにする
-            rb.freezeRotation = true;
+            _rigidbody.freezeRotation = true;
 
-            if (config == null)
+            if (_config == null)
             {
                 Debug.LogWarning($"{name}: EnemyConfig が設定されていません。デフォルト値を使います。");
-                config = ScriptableObject.CreateInstance<EnemyConfig>();
+                _config = ScriptableObject.CreateInstance<EnemyConfig>();
             }
 
-            if (visualRoot == null)
+            if (_visualRoot == null)
             {
-                visualRoot = transform;
+                _visualRoot = transform;
             }
 
-            gravityBody.GravityMultiplier = config.gravityMultiplier;
-            CurrentHp = config.maxHp;
-            facing = startMovingRight ? 1 : -1;
-            startX = transform.position.x;
+            _gravityBody.GravityMultiplier = _config.GravityMultiplier;
+            CurrentHp = _config.MaxHp;
+            _facing = _shouldStartMovingRight ? FacingRight : FacingLeft;
+            _startX = transform.position.x;
         }
 
         private void OnEnable()
         {
-            gravityBody.OnGravityFlipped += HandleGravityFlipped;
+            _gravityBody.OnGravityFlipped += HandleGravityFlipped;
         }
 
         private void OnDisable()
         {
-            gravityBody.OnGravityFlipped -= HandleGravityFlipped;
+            _gravityBody.OnGravityFlipped -= HandleGravityFlipped;
         }
 
         private void Start()
@@ -129,21 +146,21 @@ namespace GravityGame.Enemies
                 return;
             }
 
-            if (turnCooldownTimer > 0f)
+            if (_turnCooldownTimer > 0f)
             {
-                turnCooldownTimer -= Time.fixedDeltaTime;
+                _turnCooldownTimer -= Time.fixedDeltaTime;
             }
 
-            Vector2 velocity = rb.linearVelocity;
+            Vector2 velocity = _rigidbody.linearVelocity;
 
             if (IsPlaying())
             {
                 // 巡回範囲の端か、前に壁があれば向きを変える
-                if (turnCooldownTimer <= 0f && (IsOutOfPatrolRange() || IsWallAhead()))
+                if (_turnCooldownTimer <= 0f && (IsOutOfPatrolRange() || IsWallAhead()))
                 {
                     Turn();
                 }
-                velocity.x = facing * config.moveSpeed;
+                velocity.x = _facing * _config.MoveSpeed;
             }
             else
             {
@@ -151,7 +168,7 @@ namespace GravityGame.Enemies
                 velocity.x = 0f;
             }
 
-            rb.linearVelocity = velocity;
+            _rigidbody.linearVelocity = velocity;
         }
 
         private void OnCollisionEnter2D(Collision2D collision)
@@ -193,7 +210,7 @@ namespace GravityGame.Enemies
 
             if (knockback != Vector2.zero)
             {
-                rb.linearVelocity = knockback;
+                _rigidbody.linearVelocity = knockback;
             }
         }
 
@@ -213,7 +230,7 @@ namespace GravityGame.Enemies
             }
             else
             {
-                Destroy(gameObject, normalDestroyDelay);
+                Destroy(gameObject, _normalDestroyDelay);
             }
         }
 
@@ -224,34 +241,34 @@ namespace GravityGame.Enemies
         {
             // もう何にも当たらないようにする
             Collider2D[] colliders = GetComponentsInChildren<Collider2D>();
-            foreach (Collider2D col in colliders)
+            foreach (Collider2D childCollider in colliders)
             {
-                col.enabled = false;
+                childCollider.enabled = false;
             }
 
             // 重力を切って、自由に飛ぶようにする
-            gravityBody.SetGravityEnabled(false);
-            rb.gravityScale = 0f;
-            rb.freezeRotation = false;
+            _gravityBody.SetGravityEnabled(false);
+            _rigidbody.gravityScale = 0f;
+            _rigidbody.freezeRotation = false;
 
             // 横の向き：押された向き（分からなければ今の向きの逆）
-            float sideDirection = -facing;
-            if (knockback.x > 0.01f)
+            float sideDirection = -_facing;
+            if (knockback.x > KnockbackSideThreshold)
             {
-                sideDirection = 1f;
+                sideDirection = FacingRight;
             }
-            else if (knockback.x < -0.01f)
+            else if (knockback.x < -KnockbackSideThreshold)
             {
-                sideDirection = -1f;
+                sideDirection = FacingLeft;
             }
 
             // 斜め「頭上」方向へ飛ばす（天井に立っているときは下が頭上）
-            Vector2 up = gravityBody.GravityUpDirection;
-            Vector2 flyDirection = new Vector2(sideDirection * 0.6f, up.y).normalized;
-            rb.linearVelocity = flyDirection * config.crushFlySpeed;
-            rb.angularVelocity = -sideDirection * config.crushSpinSpeed;
+            Vector2 up = _gravityBody.GravityUpDirection;
+            Vector2 flyDirection = new Vector2(sideDirection * CrushFlySideRate, up.y).normalized;
+            _rigidbody.linearVelocity = flyDirection * _config.CrushFlySpeed;
+            _rigidbody.angularVelocity = -sideDirection * _config.CrushSpinSpeed;
 
-            Destroy(gameObject, config.crushDestroyDelay);
+            Destroy(gameObject, _config.CrushDestroyDelay);
         }
 
         // =====================================================================
@@ -271,17 +288,17 @@ namespace GravityGame.Enemies
         /// <summary>巡回範囲の端を越えて、さらに外へ進もうとしているなら true。</summary>
         private bool IsOutOfPatrolRange()
         {
-            if (config.patrolDistance <= 0f)
+            if (_config.PatrolDistance <= 0f)
             {
                 return false; // 距離の制限なし
             }
 
-            float offset = transform.position.x - startX;
-            if (facing > 0 && offset >= config.patrolDistance)
+            float offset = transform.position.x - _startX;
+            if (_facing > 0 && offset >= _config.PatrolDistance)
             {
                 return true;
             }
-            if (facing < 0 && offset <= -config.patrolDistance)
+            if (_facing < 0 && offset <= -_config.PatrolDistance)
             {
                 return true;
             }
@@ -291,15 +308,15 @@ namespace GravityGame.Enemies
         /// <summary>進む方向のすぐ前に壁があるなら true。</summary>
         private bool IsWallAhead()
         {
-            Vector2 origin = bodyCollider.bounds.center;
-            Vector2 direction = new Vector2(facing, 0f);
-            float distance = bodyCollider.bounds.extents.x + config.wallCheckDistance;
+            Vector2 origin = _bodyCollider.bounds.center;
+            Vector2 direction = new Vector2(_facing, 0f);
+            float distance = _bodyCollider.bounds.extents.x + _config.WallCheckDistance;
 
-            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, direction, distance, groundLayers);
+            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, direction, distance, _groundLayers);
             foreach (RaycastHit2D hit in hits)
             {
                 // 自分自身のコライダーと、すり抜けるトリガーは無視する
-                if (hit.rigidbody == rb || hit.collider.isTrigger)
+                if (hit.rigidbody == _rigidbody || hit.collider.isTrigger)
                 {
                     continue;
                 }
@@ -311,8 +328,8 @@ namespace GravityGame.Enemies
         /// <summary>向きを反対にする。</summary>
         private void Turn()
         {
-            facing = -facing;
-            turnCooldownTimer = TurnCooldown;
+            _facing = -_facing;
+            _turnCooldownTimer = TurnCooldown;
             UpdateVisualScale();
         }
 
@@ -338,10 +355,10 @@ namespace GravityGame.Enemies
 
             // プレイヤーを自分から離れる方向へ押し返す（少しだけ頭上方向にも浮かせる）
             float side = Mathf.Sign(player.transform.position.x - transform.position.x);
-            Vector2 up = gravityBody.GravityUpDirection;
-            Vector2 knockback = new Vector2(side * config.contactKnockback, up.y * config.contactKnockback * 0.5f);
+            Vector2 up = _gravityBody.GravityUpDirection;
+            Vector2 knockback = new Vector2(side * _config.ContactKnockback, up.y * _config.ContactKnockback * ContactKnockbackUpRate);
 
-            player.TakeDamage(config.contactDamage, knockback);
+            player.TakeDamage(_config.ContactDamage, knockback);
         }
 
         // =====================================================================
@@ -365,10 +382,10 @@ namespace GravityGame.Enemies
                 return;
             }
 
-            Vector3 scale = visualRoot.localScale;
-            scale.x = Mathf.Abs(scale.x) * facing;
-            scale.y = Mathf.Abs(scale.y) * (gravityBody.CurrentDirection == GravityDirection.Down ? 1f : -1f);
-            visualRoot.localScale = scale;
+            Vector3 scale = _visualRoot.localScale;
+            scale.x = Mathf.Abs(scale.x) * _facing;
+            scale.y = Mathf.Abs(scale.y) * (_gravityBody.CurrentDirection == GravityDirection.Down ? UprightScaleSign : UpsideDownScaleSign);
+            _visualRoot.localScale = scale;
         }
     }
 }

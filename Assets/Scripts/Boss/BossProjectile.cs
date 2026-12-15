@@ -11,38 +11,44 @@ namespace GravityGame.Boss
     [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D))]
     public class BossProjectile : MonoBehaviour
     {
+        // Initialize が呼ばれる前に当たったときのダメージ
+        private const int DefaultDamage = 1;
+
+        // 飛ぶ向きの長さ（の2乗）がこれより小さいときは、向きが無いとみなして今の向きのまま飛ぶ
+        private const float MinDirectionSqrMagnitude = 0.0001f;
+
         [Header("寿命")]
         [Tooltip("この秒数が過ぎたら自動で消える。")]
-        [SerializeField] private float lifeTime = 5.0f;
+        [SerializeField] private float _lifeTime = 5.0f;
 
         [Header("当たり判定")]
         [Tooltip("当たったら弾が消える地形のレイヤー。")]
-        [SerializeField] private LayerMask groundLayers;
+        [SerializeField] private LayerMask _groundLayers;
 
         [Tooltip("プレイヤーに当たったときに押し返す速さ。")]
-        [SerializeField] private float knockbackForce = 5.0f;
+        [SerializeField] private float _knockbackForce = 5.0f;
 
         [Header("見た目")]
         [Tooltip("ON なら、飛ぶ向きに合わせて弾を回転させる（右向きの画像を想定）。")]
-        [SerializeField] private bool rotateToDirection = true;
+        [SerializeField] private bool _shouldRotateToDirection = true;
 
-        private Rigidbody2D rb;
-        private GameObject owner;
-        private int damage = 1;
-        private Vector2 moveDirection = Vector2.right;
+        private Rigidbody2D _rigidbody;
+        private GameObject _owner;
+        private int _damage = DefaultDamage;
+        private Vector2 _moveDirection = Vector2.right;
 
         private void Awake()
         {
-            rb = GetComponent<Rigidbody2D>();
-            rb.gravityScale = 0f; // 弾は重力の影響を受けない
-            rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; // 速い弾のすり抜け防止
+            _rigidbody = GetComponent<Rigidbody2D>();
+            _rigidbody.gravityScale = 0f; // 弾は重力の影響を受けない
+            _rigidbody.collisionDetectionMode = CollisionDetectionMode2D.Continuous; // 速い弾のすり抜け防止
 
             GetComponent<Collider2D>().isTrigger = true;
         }
 
         private void Start()
         {
-            Destroy(gameObject, lifeTime);
+            Destroy(gameObject, _lifeTime);
         }
 
         /// <summary>
@@ -54,18 +60,18 @@ namespace GravityGame.Boss
         /// <param name="owner">撃ったボス（自分には当たらない）。</param>
         public void Initialize(Vector2 direction, float speed, int damage, GameObject owner)
         {
-            this.damage = damage;
-            this.owner = owner;
+            _damage = damage;
+            _owner = owner;
 
-            if (direction.sqrMagnitude > 0.0001f)
+            if (direction.sqrMagnitude > MinDirectionSqrMagnitude)
             {
-                moveDirection = direction.normalized;
+                _moveDirection = direction.normalized;
             }
-            rb.linearVelocity = moveDirection * speed;
+            _rigidbody.linearVelocity = _moveDirection * speed;
 
-            if (rotateToDirection)
+            if (_shouldRotateToDirection)
             {
-                float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
+                float angle = Mathf.Atan2(_moveDirection.y, _moveDirection.x) * Mathf.Rad2Deg;
                 transform.rotation = Quaternion.Euler(0f, 0f, angle);
             }
         }
@@ -73,7 +79,7 @@ namespace GravityGame.Boss
         private void OnTriggerEnter2D(Collider2D other)
         {
             // 撃ったボス自身には当たらない
-            if (owner != null && other.transform.IsChildOf(owner.transform))
+            if (_owner != null && other.transform.IsChildOf(_owner.transform))
             {
                 return;
             }
@@ -91,14 +97,14 @@ namespace GravityGame.Boss
                 if (player.IsAlive)
                 {
                     IDamageable target = player;
-                    target.TakeDamage(damage, moveDirection * knockbackForce);
+                    target.TakeDamage(_damage, _moveDirection * _knockbackForce);
                     Destroy(gameObject);
                 }
                 return;
             }
 
             // 地形に当たったら消える
-            if (IsInLayerMask(other.gameObject.layer, groundLayers))
+            if (IsInLayerMask(other.gameObject.layer, _groundLayers))
             {
                 Destroy(gameObject);
             }
@@ -107,6 +113,7 @@ namespace GravityGame.Boss
         /// <summary>レイヤーがレイヤーマスクに含まれているか調べる。</summary>
         private static bool IsInLayerMask(int layer, LayerMask mask)
         {
+            // 1 << layer で「そのレイヤーだけ 1 のビット」を作り、マスクと重なるか調べる
             return (mask.value & (1 << layer)) != 0;
         }
     }

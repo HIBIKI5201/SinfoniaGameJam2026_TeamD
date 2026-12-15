@@ -15,7 +15,7 @@ namespace GravityGame.Core
 
         [Header("開始設定")]
         [Tooltip("シーン開始時のステート。テストですぐ遊びたいときは Chase にする。")]
-        [SerializeField] private GameState initialState = GameState.Chase;
+        [SerializeField] private GameState _initialState = GameState.Chase;
 
         /// <summary>今のステート。</summary>
         public GameState CurrentState { get; private set; }
@@ -24,8 +24,8 @@ namespace GravityGame.Core
         public event Action<GameState, GameState> OnStateChanged;
 
         // 登録中のプレイヤーと、そのうち倒れたプレイヤー
-        private readonly List<PlayerId> registeredPlayers = new List<PlayerId>();
-        private readonly List<PlayerId> defeatedPlayers = new List<PlayerId>();
+        private readonly List<PlayerId> _registeredPlayers = new List<PlayerId>();
+        private readonly List<PlayerId> _defeatedPlayers = new List<PlayerId>();
 
         private void Awake()
         {
@@ -40,7 +40,7 @@ namespace GravityGame.Core
             Instance = this;
 
             // Awake で決めておくと、他のスクリプトの Start から正しいステートが読める
-            CurrentState = initialState;
+            CurrentState = _initialState;
         }
 
         private void OnDestroy()
@@ -99,17 +99,17 @@ namespace GravityGame.Core
         /// <summary>プレイヤーを生存監視の対象に登録する。</summary>
         public void RegisterPlayer(PlayerId id)
         {
-            if (!registeredPlayers.Contains(id))
+            if (!_registeredPlayers.Contains(id))
             {
-                registeredPlayers.Add(id);
+                _registeredPlayers.Add(id);
             }
         }
 
         /// <summary>プレイヤーを生存監視の対象から外す。</summary>
         public void UnregisterPlayer(PlayerId id)
         {
-            registeredPlayers.Remove(id);
-            defeatedPlayers.Remove(id);
+            _registeredPlayers.Remove(id);
+            _defeatedPlayers.Remove(id);
         }
 
         /// <summary>
@@ -118,9 +118,9 @@ namespace GravityGame.Core
         /// </summary>
         public void NotifyPlayerDefeated(PlayerId id)
         {
-            if (!defeatedPlayers.Contains(id))
+            if (!_defeatedPlayers.Contains(id))
             {
-                defeatedPlayers.Add(id);
+                _defeatedPlayers.Add(id);
             }
 
             if (!IsPlaying())
@@ -129,17 +129,17 @@ namespace GravityGame.Core
             }
 
             // 登録中のプレイヤーが全員倒れているか調べる
-            bool allDefeated = registeredPlayers.Count > 0;
-            foreach (PlayerId player in registeredPlayers)
+            bool areAllDefeated = _registeredPlayers.Count > 0;
+            foreach (PlayerId player in _registeredPlayers)
             {
-                if (!defeatedPlayers.Contains(player))
+                if (!_defeatedPlayers.Contains(player))
                 {
-                    allDefeated = false;
+                    areAllDefeated = false;
                     break;
                 }
             }
 
-            if (allDefeated)
+            if (areAllDefeated)
             {
                 ChangeState(GameState.GameOver);
             }

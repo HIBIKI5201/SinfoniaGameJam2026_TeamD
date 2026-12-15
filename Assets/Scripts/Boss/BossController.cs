@@ -31,83 +31,106 @@ namespace GravityGame.Boss
     /// </summary>
     public class BossController : MonoBehaviour, IDamageable
     {
+        // 見失いゲージの値の範囲（0 = 見えている、1 = 見失った）
+        private const float LostProgressEmpty = 0f;
+        private const float LostProgressFull = 1f;
+
+        // まだ一度も見失いゲージを送っていないことを表す値（0〜1 の範囲外にして、最初の1回を必ず送る）
+        private const float UnsentLostProgress = -1f;
+
+        // 見失いゲージがこれ以上変わったときだけイベントを発火する
+        private const float LostProgressTolerance = 0.001f;
+
+        // ビューポート座標で画面の右端・上端を表す値（左端・下端は 0、右端・上端は 1）
+        private const float ViewportMax = 1f;
+
+        // ランダムに選ぶとき、敵を選ぶ確率（0.5 で敵と瓦礫が半々）
+        private const float EnemySpawnChance = 0.5f;
+
+        // 横の移動量がこれより小さいときは、見た目の向きを変えない
+        private const float FacingMoveThreshold = 0.0001f;
+
+        // 見た目の Scale の X の符号（右向き +1、左向き -1）
+        private const float FacingRightScaleSign = 1f;
+        private const float FacingLeftScaleSign = -1f;
+
         [Header("設定")]
         [Tooltip("ボスの調整値。未設定ならデフォルト値で動く。")]
-        [SerializeField] private BossConfig config;
+        [SerializeField] private BossConfig _config;
 
         [Header("見た目")]
         [Tooltip("進む向きに合わせて左右反転する見た目のルート。未設定なら反転しない。")]
-        [SerializeField] private Transform visualRoot;
+        [SerializeField] private Transform _visualRoot;
 
         [Header("ダメージ")]
         [Tooltip("ON なら、逃走中（Chase）でもダメージを受ける。")]
-        [SerializeField] private bool chaseDamageAllowed = true;
+        [SerializeField] private bool _canTakeDamageInChase = true;
 
-        [Tooltip("押し潰されたときに受けるダメージ。0 以下なら渡された値（GimmickConfig の crushDamage）をそのまま受ける。" +
+        [Tooltip("押し潰されたときに受けるダメージ。0 以下なら渡された値（GimmickConfig の CrushDamage）をそのまま受ける。" +
                  "GimmickConfig の値は一撃必殺の大きさなので、ボスはこの値で受けるようにしている。")]
-        [SerializeField] private int crushDamage = 6;
+        [SerializeField] private int _crushDamage = 6;
 
         [Header("フェーズ2：逃走")]
         [Tooltip("逃げるときに順番に通る地点。空なら右へまっすぐ逃げる。")]
-        [SerializeField] private Transform[] chaseWaypoints;
+        [SerializeField] private Transform[] _chaseWaypoints;
 
         [Tooltip("地点に「着いた」とみなす距離。")]
-        [SerializeField] private float waypointReachDistance = 0.3f;
+        [SerializeField] private float _waypointReachDistance = 0.3f;
 
         [Tooltip("ON なら、最後の地点に着いたら自動でボス戦（Battle）に入る。")]
-        [SerializeField] private bool autoEnterBattleAtLastWaypoint = true;
+        [SerializeField] private bool _shouldAutoEnterBattleAtLastWaypoint = true;
 
         [Header("フェーズ2：見失い判定")]
         [Tooltip("画面に映っているかを調べるカメラ。未設定なら Camera.main を使う。")]
-        [SerializeField] private Camera targetCamera;
+        [SerializeField] private Camera _targetCamera;
 
         [Tooltip("画面の外にどれだけはみ出しても「映っている」とみなすか（ビューポート比率。0 で画面ぴったり）。")]
-        [SerializeField] private float viewportMargin = 0.05f;
+        [SerializeField] private float _viewportMargin = 0.05f;
 
         [Tooltip("画面に戻ったとき、見失いタイマーが減るスピードの倍率（大きいほどすぐ 0 に戻る）。")]
-        [SerializeField] private float lostRecoverSpeed = 2.0f;
+        [SerializeField] private float _lostRecoverSpeed = 2.0f;
 
         [Header("生成（敵・瓦礫）")]
         [Tooltip("生み出す雑魚敵のプレハブ（無くてもよい）。")]
-        [SerializeField] private EnemyController enemyPrefab;
+        [SerializeField] private EnemyController _enemyPrefab;
 
         [Tooltip("生み出す瓦礫のプレハブ（無くてもよい）。")]
-        [SerializeField] private GravityDebris debrisPrefab;
+        [SerializeField] private GravityDebris _debrisPrefab;
 
         [Tooltip("敵や瓦礫を出す位置。未設定ならボスの位置。ボスの体と重ならない位置にすると良い。")]
-        [SerializeField] private Transform spawnPoint;
+        [SerializeField] private Transform _spawnPoint;
 
         [Tooltip("ボスが出した敵・瓦礫が同時にいられる最大数。")]
-        [SerializeField] private int maxSpawnedEnemies = 4;
+        [SerializeField] private int _maxSpawnedEnemies = 4;
 
         [Tooltip("ON なら、敵と瓦礫の両方があるときランダムに選ぶ。OFF なら交互に出す。")]
-        [SerializeField] private bool randomSpawnChoice = false;
+        [SerializeField] private bool _shouldChooseSpawnRandomly = false;
 
         [Header("フェーズ3：ボス戦の移動")]
         [Tooltip("ボス戦で巡回する地点。空ならその場で上下にふわふわ浮かぶ。")]
-        [SerializeField] private Transform[] battleWaypoints;
+        [SerializeField] private Transform[] _battleWaypoints;
 
         [Tooltip("ボス戦で巡回するスピード。")]
-        [SerializeField] private float battleMoveSpeed = 3.0f;
+        [SerializeField] private float _battleMoveSpeed = 3.0f;
 
         [Tooltip("ふわふわ浮かぶ上下の幅。")]
-        [SerializeField] private float hoverAmplitude = 0.5f;
+        [SerializeField] private float _hoverAmplitude = 0.5f;
 
         [Tooltip("ふわふわ浮かぶ速さ。")]
-        [SerializeField] private float hoverSpeed = 2.0f;
+        [SerializeField] private float _hoverSpeed = 2.0f;
 
         [Header("フェーズ3：攻撃")]
         [Tooltip("撃つ弾のプレハブ。")]
-        [SerializeField] private BossProjectile projectilePrefab;
+        [SerializeField] private BossProjectile _projectilePrefab;
 
         [Tooltip("弾が出る位置。未設定ならボスの位置。")]
-        [SerializeField] private Transform firePoint;
+        [SerializeField] private Transform _firePoint;
 
         [Tooltip("弾のスピード。")]
-        [SerializeField] private float projectileSpeed = 8.0f;
+        [SerializeField] private float _projectileSpeed = 8.0f;
 
         [Tooltip("弾のダメージ。")]
-        [SerializeField] private int projectileDamage = 1;
+        [SerializeField] private int _projectileDamage = 1;
 
         // ---- イベント ----
 
@@ -141,7 +164,7 @@ namespace GravityGame.Boss
         public int CurrentHp { get; private set; }
 
         /// <summary>最大 HP。</summary>
-        public int MaxHp => config.maxHp;
+        public int MaxHp => _config.MaxHp;
 
         /// <summary>生きているなら true。</summary>
         public bool IsAlive => CurrentHp > 0;
@@ -154,11 +177,11 @@ namespace GravityGame.Boss
         {
             get
             {
-                if (config.bossLostTimeout <= 0f)
+                if (_config.BossLostTimeout <= 0f)
                 {
-                    return IsLostWarningActive ? 1f : 0f;
+                    return IsLostWarningActive ? LostProgressFull : LostProgressEmpty;
                 }
-                return Mathf.Clamp01(LostTimer / config.bossLostTimeout);
+                return Mathf.Clamp01(LostTimer / _config.BossLostTimeout);
             }
         }
 
@@ -166,37 +189,37 @@ namespace GravityGame.Boss
         public bool IsLostWarningActive { get; private set; }
 
         // ---- 内部で使う変数 ----
-        private Rigidbody2D rb;                // 付いていれば MovePosition で動かす（無くてもよい）
-        private PlayerController[] players;    // 弾を撃つ相手
-        private readonly List<GameObject> spawnedObjects = new List<GameObject>(); // ボスが出した敵・瓦礫
+        private Rigidbody2D _rigidbody;      // 付いていれば MovePosition で動かす（無くてもよい）
+        private PlayerController[] _players; // 弾を撃つ相手
+        private readonly List<GameObject> _spawnedObjects = new List<GameObject>(); // ボスが出した敵・瓦礫
 
-        private int waypointIndex;          // 次に向かう地点の番号
-        private bool reachedLastWaypoint;   // 逃走の最後の地点に着いたか
-        private float spawnTimer;
-        private float attackTimer;
-        private bool spawnEnemyNext = true; // 交互に出すとき、次は敵か
-        private Vector2 hoverCenter;        // ふわふわ浮かぶ中心
-        private float hoverTime;
-        private float lastSentLostProgress = -1f;
-        private bool lostNotified;          // 見失いを InGameManager に伝えたか
-        private bool isSubscribed;
+        private int _waypointIndex;                // 次に向かう地点の番号
+        private bool _hasReachedLastWaypoint;      // 逃走の最後の地点に着いたか
+        private float _spawnTimer;
+        private float _attackTimer;
+        private bool _shouldSpawnEnemyNext = true; // 交互に出すとき、次は敵か
+        private Vector2 _hoverCenter;              // ふわふわ浮かぶ中心
+        private float _hoverTime;
+        private float _lastSentLostProgress = UnsentLostProgress;
+        private bool _hasNotifiedLost;             // 見失いを InGameManager に伝えたか
+        private bool _isSubscribed;
 
         // 警告を何度も出さないためのフラグ
-        private bool hasWarnedNoCamera;
-        private bool hasWarnedNoSpawnPrefab;
-        private bool hasWarnedNoProjectile;
+        private bool _hasWarnedNoCamera;
+        private bool _hasWarnedNoSpawnPrefab;
+        private bool _hasWarnedNoProjectile;
 
         private void Awake()
         {
-            rb = GetComponent<Rigidbody2D>();
+            _rigidbody = GetComponent<Rigidbody2D>();
 
-            if (config == null)
+            if (_config == null)
             {
                 Debug.LogWarning($"{name}: BossConfig が設定されていません。デフォルト値を使います。");
-                config = ScriptableObject.CreateInstance<BossConfig>();
+                _config = ScriptableObject.CreateInstance<BossConfig>();
             }
 
-            CurrentHp = config.maxHp;
+            CurrentHp = _config.MaxHp;
         }
 
         private void OnEnable()
@@ -209,7 +232,7 @@ namespace GravityGame.Boss
             // OnEnable の時点で InGameManager がまだ準備できていなかった場合に備えて、もう一度試す
             TrySubscribe();
 
-            players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
+            _players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
             OnHpChanged?.Invoke(CurrentHp, MaxHp);
 
             // 今のステートに合わせてフェーズを始める
@@ -225,11 +248,11 @@ namespace GravityGame.Boss
 
         private void OnDisable()
         {
-            if (isSubscribed && InGameManager.Instance != null)
+            if (_isSubscribed && InGameManager.Instance != null)
             {
                 InGameManager.Instance.OnStateChanged -= HandleStateChanged;
             }
-            isSubscribed = false;
+            _isSubscribed = false;
         }
 
         private void Update()
@@ -282,9 +305,9 @@ namespace GravityGame.Boss
                 return;
             }
 
-            waypointIndex = 0;
-            reachedLastWaypoint = false;
-            spawnTimer = 0f;
+            _waypointIndex = 0;
+            _hasReachedLastWaypoint = false;
+            _spawnTimer = 0f;
             ResetLostState();
             SetPhase(BossPhase.Chase);
         }
@@ -299,11 +322,11 @@ namespace GravityGame.Boss
                 return;
             }
 
-            waypointIndex = 0;
-            spawnTimer = 0f;
-            attackTimer = 0f;
-            hoverCenter = transform.position;
-            hoverTime = 0f;
+            _waypointIndex = 0;
+            _spawnTimer = 0f;
+            _attackTimer = 0f;
+            _hoverCenter = transform.position;
+            _hoverTime = 0f;
             ResetLostState();
 
             // 先にフェーズを変えておく（StartBossBattle から HandleStateChanged が呼ばれても二重に始まらない）
@@ -367,39 +390,39 @@ namespace GravityGame.Boss
         /// <summary>逃走の移動。地点を順番に通る。地点が無ければ右へ進む。</summary>
         private void MoveChase()
         {
-            float step = config.chaseMoveSpeed * Time.fixedDeltaTime;
+            float step = _config.ChaseMoveSpeed * Time.fixedDeltaTime;
 
-            if (chaseWaypoints == null || chaseWaypoints.Length == 0)
+            if (_chaseWaypoints == null || _chaseWaypoints.Length == 0)
             {
                 MoveTo(GetPosition() + Vector2.right * step);
                 return;
             }
 
-            if (reachedLastWaypoint)
+            if (_hasReachedLastWaypoint)
             {
                 return; // 最後の地点で待つ
             }
 
-            Transform waypoint = chaseWaypoints[waypointIndex];
+            Transform waypoint = _chaseWaypoints[_waypointIndex];
             if (waypoint != null)
             {
                 Vector2 target = waypoint.position;
                 MoveTo(Vector2.MoveTowards(GetPosition(), target, step));
 
-                if (Vector2.Distance(GetPosition(), target) > waypointReachDistance)
+                if (Vector2.Distance(GetPosition(), target) > _waypointReachDistance)
                 {
                     return; // まだ着いていない
                 }
             }
 
             // 着いた（または地点が未設定だった）ので次の地点へ
-            waypointIndex++;
-            if (waypointIndex >= chaseWaypoints.Length)
+            _waypointIndex++;
+            if (_waypointIndex >= _chaseWaypoints.Length)
             {
-                waypointIndex = chaseWaypoints.Length - 1;
-                reachedLastWaypoint = true;
+                _waypointIndex = _chaseWaypoints.Length - 1;
+                _hasReachedLastWaypoint = true;
 
-                if (autoEnterBattleAtLastWaypoint)
+                if (_shouldAutoEnterBattleAtLastWaypoint)
                 {
                     EnterBattlePhase();
                 }
@@ -408,30 +431,30 @@ namespace GravityGame.Boss
 
         /// <summary>
         /// 見失い判定。画面外にいる間はタイマーを増やし、画面に戻ったら減らす。
-        /// タイマーが bossLostTimeout を超えたら InGameManager に見失いを伝える。
+        /// タイマーが BossConfig の BossLostTimeout を超えたら InGameManager に見失いを伝える。
         /// </summary>
         private void UpdateLostCheck()
         {
-            Camera cam = targetCamera;
-            if (cam == null)
+            Camera outputCamera = _targetCamera;
+            if (outputCamera == null)
             {
-                cam = Camera.main;
+                outputCamera = Camera.main;
             }
-            if (cam == null)
+            if (outputCamera == null)
             {
-                if (!hasWarnedNoCamera)
+                if (!_hasWarnedNoCamera)
                 {
                     Debug.LogWarning($"{name}: カメラが見つからないため、見失い判定をしません。");
-                    hasWarnedNoCamera = true;
+                    _hasWarnedNoCamera = true;
                 }
                 return;
             }
 
-            bool isVisible = IsVisibleFrom(cam);
+            bool isVisible = IsVisibleFrom(outputCamera);
 
             if (isVisible)
             {
-                LostTimer = Mathf.Max(0f, LostTimer - Time.deltaTime * lostRecoverSpeed);
+                LostTimer = Mathf.Max(0f, LostTimer - Time.deltaTime * _lostRecoverSpeed);
             }
             else
             {
@@ -441,9 +464,9 @@ namespace GravityGame.Boss
             SetLostWarning(!isVisible);
             SendLostProgressIfChanged();
 
-            if (!lostNotified && !isVisible && LostTimer >= config.bossLostTimeout)
+            if (!_hasNotifiedLost && !isVisible && LostTimer >= _config.BossLostTimeout)
             {
-                lostNotified = true;
+                _hasNotifiedLost = true;
                 if (InGameManager.Instance != null)
                 {
                     InGameManager.Instance.NotifyBossLost();
@@ -452,41 +475,41 @@ namespace GravityGame.Boss
         }
 
         /// <summary>ボスがカメラに映っているか調べる。</summary>
-        private bool IsVisibleFrom(Camera cam)
+        private bool IsVisibleFrom(Camera outputCamera)
         {
-            Vector3 viewport = cam.WorldToViewportPoint(transform.position);
+            Vector3 viewport = outputCamera.WorldToViewportPoint(transform.position);
             if (viewport.z < 0f)
             {
-                return false;
+                return false; // z が負ならカメラの後ろ
             }
 
-            bool insideX = viewport.x >= -viewportMargin && viewport.x <= 1f + viewportMargin;
-            bool insideY = viewport.y >= -viewportMargin && viewport.y <= 1f + viewportMargin;
-            return insideX && insideY;
+            bool isInsideX = viewport.x >= -_viewportMargin && viewport.x <= ViewportMax + _viewportMargin;
+            bool isInsideY = viewport.y >= -_viewportMargin && viewport.y <= ViewportMax + _viewportMargin;
+            return isInsideX && isInsideY;
         }
 
         /// <summary>見失い警告のオン・オフを切り替える（変わったときだけイベントを発火）。</summary>
-        private void SetLostWarning(bool active)
+        private void SetLostWarning(bool isActive)
         {
-            if (IsLostWarningActive == active)
+            if (IsLostWarningActive == isActive)
             {
                 return;
             }
 
-            IsLostWarningActive = active;
-            OnLostWarningChanged?.Invoke(active);
+            IsLostWarningActive = isActive;
+            OnLostWarningChanged?.Invoke(isActive);
         }
 
         /// <summary>見失いゲージが変わっていたらイベントを発火する。</summary>
         private void SendLostProgressIfChanged()
         {
             float progress = LostProgressNormalized;
-            if (Mathf.Abs(progress - lastSentLostProgress) < 0.001f)
+            if (Mathf.Abs(progress - _lastSentLostProgress) < LostProgressTolerance)
             {
                 return;
             }
 
-            lastSentLostProgress = progress;
+            _lastSentLostProgress = progress;
             OnLostProgressChanged?.Invoke(progress);
         }
 
@@ -494,7 +517,7 @@ namespace GravityGame.Boss
         private void ResetLostState()
         {
             LostTimer = 0f;
-            lostNotified = false;
+            _hasNotifiedLost = false;
             SetLostWarning(false);
             SendLostProgressIfChanged();
         }
@@ -506,54 +529,54 @@ namespace GravityGame.Boss
         /// <summary>ボス戦の移動。地点があれば巡回、無ければその場でふわふわ浮かぶ。</summary>
         private void MoveBattle()
         {
-            if (battleWaypoints != null && battleWaypoints.Length > 0)
+            if (_battleWaypoints != null && _battleWaypoints.Length > 0)
             {
-                Transform waypoint = battleWaypoints[waypointIndex % battleWaypoints.Length];
+                Transform waypoint = _battleWaypoints[_waypointIndex % _battleWaypoints.Length];
                 if (waypoint == null)
                 {
-                    waypointIndex = (waypointIndex + 1) % battleWaypoints.Length;
+                    _waypointIndex = (_waypointIndex + 1) % _battleWaypoints.Length;
                     return;
                 }
 
                 Vector2 target = waypoint.position;
-                float step = battleMoveSpeed * Time.fixedDeltaTime;
+                float step = _battleMoveSpeed * Time.fixedDeltaTime;
                 MoveTo(Vector2.MoveTowards(GetPosition(), target, step));
 
-                if (Vector2.Distance(GetPosition(), target) <= waypointReachDistance)
+                if (Vector2.Distance(GetPosition(), target) <= _waypointReachDistance)
                 {
-                    waypointIndex = (waypointIndex + 1) % battleWaypoints.Length;
+                    _waypointIndex = (_waypointIndex + 1) % _battleWaypoints.Length;
                 }
                 return;
             }
 
             // ふわふわ浮かぶ（sin で上下させる）
-            hoverTime += Time.fixedDeltaTime;
-            float offsetY = Mathf.Sin(hoverTime * hoverSpeed) * hoverAmplitude;
-            MoveTo(hoverCenter + new Vector2(0f, offsetY));
+            _hoverTime += Time.fixedDeltaTime;
+            float offsetY = Mathf.Sin(_hoverTime * _hoverSpeed) * _hoverAmplitude;
+            MoveTo(_hoverCenter + new Vector2(0f, offsetY));
         }
 
         /// <summary>攻撃の間隔を数えて、時間になったら一番近いプレイヤーへ弾を撃つ。</summary>
         private void UpdateAttack()
         {
-            attackTimer += Time.deltaTime;
-            if (attackTimer < config.attackInterval)
+            _attackTimer += Time.deltaTime;
+            if (_attackTimer < _config.AttackInterval)
             {
                 return;
             }
 
-            attackTimer = 0f;
+            _attackTimer = 0f;
             FireAtNearestPlayer();
         }
 
         /// <summary>一番近い生きているプレイヤーへ弾を撃つ。</summary>
         private void FireAtNearestPlayer()
         {
-            if (projectilePrefab == null)
+            if (_projectilePrefab == null)
             {
-                if (!hasWarnedNoProjectile)
+                if (!_hasWarnedNoProjectile)
                 {
-                    Debug.LogWarning($"{name}: projectilePrefab が設定されていないため、弾を撃てません。");
-                    hasWarnedNoProjectile = true;
+                    Debug.LogWarning($"{name}: Projectile Prefab が設定されていないため、弾を撃てません。");
+                    _hasWarnedNoProjectile = true;
                 }
                 return;
             }
@@ -564,25 +587,25 @@ namespace GravityGame.Boss
                 return;
             }
 
-            Vector3 origin = firePoint != null ? firePoint.position : transform.position;
+            Vector3 origin = _firePoint != null ? _firePoint.position : transform.position;
             Vector2 direction = target.transform.position - origin;
 
-            BossProjectile projectile = Instantiate(projectilePrefab, origin, Quaternion.identity);
-            projectile.Initialize(direction, projectileSpeed, projectileDamage, gameObject);
+            BossProjectile projectile = Instantiate(_projectilePrefab, origin, Quaternion.identity);
+            projectile.Initialize(direction, _projectileSpeed, _projectileDamage, gameObject);
         }
 
         /// <summary>一番近い生きているプレイヤーを探す。いなければ null。</summary>
         private PlayerController FindNearestAlivePlayer()
         {
             // まだ見つけていない（後からプレイヤーが出てきた）ときは探し直す
-            if (players == null || players.Length == 0)
+            if (_players == null || _players.Length == 0)
             {
-                players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
+                _players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
             }
 
             PlayerController nearest = null;
             float nearestDistance = float.MaxValue;
-            foreach (PlayerController player in players)
+            foreach (PlayerController player in _players)
             {
                 if (player == null || !player.IsAlive)
                 {
@@ -606,60 +629,60 @@ namespace GravityGame.Boss
         /// <summary>
         /// 生成の間隔を数えて、時間になったら敵か瓦礫を1つ出す。
         /// </summary>
-        /// <param name="preferDebris">true なら瓦礫を優先する（ボス戦用）。</param>
-        private void UpdateSpawning(bool preferDebris)
+        /// <param name="shouldPreferDebris">true なら瓦礫を優先する（ボス戦用）。</param>
+        private void UpdateSpawning(bool shouldPreferDebris)
         {
-            spawnTimer += Time.deltaTime;
-            if (spawnTimer < config.spawnInterval)
+            _spawnTimer += Time.deltaTime;
+            if (_spawnTimer < _config.SpawnInterval)
             {
                 return;
             }
 
-            spawnTimer = 0f;
-            SpawnMinion(preferDebris);
+            _spawnTimer = 0f;
+            SpawnMinion(shouldPreferDebris);
         }
 
         /// <summary>敵か瓦礫を1つ出す。出しすぎていたら何もしない。</summary>
-        private void SpawnMinion(bool preferDebris)
+        private void SpawnMinion(bool shouldPreferDebris)
         {
             // 消えたものをリストから取り除いてから数える
-            for (int i = spawnedObjects.Count - 1; i >= 0; i--)
+            for (int i = _spawnedObjects.Count - 1; i >= 0; i--)
             {
-                if (spawnedObjects[i] == null)
+                if (_spawnedObjects[i] == null)
                 {
-                    spawnedObjects.RemoveAt(i);
+                    _spawnedObjects.RemoveAt(i);
                 }
             }
-            if (spawnedObjects.Count >= maxSpawnedEnemies)
+            if (_spawnedObjects.Count >= _maxSpawnedEnemies)
             {
                 return;
             }
 
-            GameObject prefab = ChoosePrefab(preferDebris);
+            GameObject prefab = ChoosePrefab(shouldPreferDebris);
             if (prefab == null)
             {
-                if (!hasWarnedNoSpawnPrefab)
+                if (!_hasWarnedNoSpawnPrefab)
                 {
-                    Debug.LogWarning($"{name}: enemyPrefab も debrisPrefab も設定されていないため、何も生み出せません。");
-                    hasWarnedNoSpawnPrefab = true;
+                    Debug.LogWarning($"{name}: Enemy Prefab も Debris Prefab も設定されていないため、何も生み出せません。");
+                    _hasWarnedNoSpawnPrefab = true;
                 }
                 return;
             }
 
-            Vector3 position = spawnPoint != null ? spawnPoint.position : transform.position;
+            Vector3 position = _spawnPoint != null ? _spawnPoint.position : transform.position;
             GameObject spawned = Instantiate(prefab, position, Quaternion.identity);
-            spawnedObjects.Add(spawned);
+            _spawnedObjects.Add(spawned);
             OnObjectSpawned?.Invoke(spawned);
         }
 
         /// <summary>
         /// 出すプレハブを選ぶ。
-        /// ボス戦（preferDebris）なら瓦礫を優先。逃走中は両方あれば交互（またはランダム）。
+        /// ボス戦（shouldPreferDebris）なら瓦礫を優先。逃走中は両方あれば交互（またはランダム）。
         /// </summary>
-        private GameObject ChoosePrefab(bool preferDebris)
+        private GameObject ChoosePrefab(bool shouldPreferDebris)
         {
-            GameObject enemyObject = enemyPrefab != null ? enemyPrefab.gameObject : null;
-            GameObject debrisObject = debrisPrefab != null ? debrisPrefab.gameObject : null;
+            GameObject enemyObject = _enemyPrefab != null ? _enemyPrefab.gameObject : null;
+            GameObject debrisObject = _debrisPrefab != null ? _debrisPrefab.gameObject : null;
 
             // 片方しか無ければそれを使う
             if (enemyObject == null)
@@ -671,22 +694,22 @@ namespace GravityGame.Boss
                 return enemyObject;
             }
 
-            if (preferDebris)
+            if (shouldPreferDebris)
             {
                 return debrisObject;
             }
 
-            bool useEnemy;
-            if (randomSpawnChoice)
+            bool shouldUseEnemy;
+            if (_shouldChooseSpawnRandomly)
             {
-                useEnemy = UnityEngine.Random.value < 0.5f;
+                shouldUseEnemy = UnityEngine.Random.value < EnemySpawnChance;
             }
             else
             {
-                useEnemy = spawnEnemyNext;
-                spawnEnemyNext = !spawnEnemyNext;
+                shouldUseEnemy = _shouldSpawnEnemyNext;
+                _shouldSpawnEnemyNext = !_shouldSpawnEnemyNext;
             }
-            return useEnemy ? enemyObject : debrisObject;
+            return shouldUseEnemy ? enemyObject : debrisObject;
         }
 
         // =====================================================================
@@ -711,14 +734,14 @@ namespace GravityGame.Boss
             {
                 return;
             }
-            if (CurrentPhase == BossPhase.Chase && !chaseDamageAllowed)
+            if (CurrentPhase == BossPhase.Chase && !_canTakeDamageInChase)
             {
                 return;
             }
 
-            if (isCrush && crushDamage > 0)
+            if (isCrush && _crushDamage > 0)
             {
-                amount = crushDamage;
+                amount = _crushDamage;
             }
             if (amount <= 0)
             {
@@ -755,9 +778,9 @@ namespace GravityGame.Boss
         /// <summary>今の位置（2D）。</summary>
         private Vector2 GetPosition()
         {
-            if (rb != null)
+            if (_rigidbody != null)
             {
-                return rb.position;
+                return _rigidbody.position;
             }
             return transform.position;
         }
@@ -771,9 +794,9 @@ namespace GravityGame.Boss
             float moveX = nextPosition.x - GetPosition().x;
             UpdateFacing(moveX);
 
-            if (rb != null)
+            if (_rigidbody != null)
             {
-                rb.MovePosition(nextPosition);
+                _rigidbody.MovePosition(nextPosition);
             }
             else
             {
@@ -784,26 +807,26 @@ namespace GravityGame.Boss
         /// <summary>見た目を進む向きに合わせる（右へ進むなら +、左なら -）。</summary>
         private void UpdateFacing(float moveX)
         {
-            if (visualRoot == null || Mathf.Abs(moveX) < 0.0001f)
+            if (_visualRoot == null || Mathf.Abs(moveX) < FacingMoveThreshold)
             {
                 return;
             }
 
-            Vector3 scale = visualRoot.localScale;
-            scale.x = Mathf.Abs(scale.x) * (moveX > 0f ? 1f : -1f);
-            visualRoot.localScale = scale;
+            Vector3 scale = _visualRoot.localScale;
+            scale.x = Mathf.Abs(scale.x) * (moveX > 0f ? FacingRightScaleSign : FacingLeftScaleSign);
+            _visualRoot.localScale = scale;
         }
 
         /// <summary>InGameManager のイベントを購読する（二重に購読しないようにフラグで管理）。</summary>
         private void TrySubscribe()
         {
-            if (isSubscribed || InGameManager.Instance == null)
+            if (_isSubscribed || InGameManager.Instance == null)
             {
                 return;
             }
 
             InGameManager.Instance.OnStateChanged += HandleStateChanged;
-            isSubscribed = true;
+            _isSubscribed = true;
         }
     }
 }

@@ -9,15 +9,21 @@ namespace GravityGame.Feedback
     /// </summary>
     public class HitStopManager : MonoBehaviour
     {
+        // 時間が普通の速さで進むときの Time.timeScale
+        private const float NormalTimeScale = 1f;
+
+        // TriggerHitStop で時間の速さを省略したときの値（ほぼ停止）
+        private const float DefaultHitStopTimeScale = 0.05f;
+
         /// <summary>シーンに1つだけあるこのマネージャー。無ければ null。</summary>
         public static HitStopManager Instance { get; private set; }
 
         /// <summary>ヒットストップ中なら true。</summary>
-        public bool IsHitStopping => hitStopRoutine != null;
+        public bool IsHitStopping => _hitStopRoutine != null;
 
-        private Coroutine hitStopRoutine;
-        private float hitStopEndTime;      // ヒットストップが終わる時刻（Time.unscaledTime 基準）
-        private float currentTimeScale = 1f;
+        private Coroutine _hitStopRoutine;
+        private float _hitStopEndTime; // ヒットストップが終わる時刻（Time.unscaledTime 基準）
+        private float _currentTimeScale = NormalTimeScale;
 
         private void Awake()
         {
@@ -52,7 +58,7 @@ namespace GravityGame.Feedback
         /// </summary>
         /// <param name="duration">止める長さ（実時間の秒）。</param>
         /// <param name="hitStopTimeScale">止めている間の時間の速さ（0 で完全停止、0.05 でほぼ停止）。</param>
-        public void TriggerHitStop(float duration, float hitStopTimeScale = 0.05f)
+        public void TriggerHitStop(float duration, float hitStopTimeScale = DefaultHitStopTimeScale)
         {
             if (duration <= 0f || !isActiveAndEnabled)
             {
@@ -65,16 +71,16 @@ namespace GravityGame.Feedback
             if (IsHitStopping)
             {
                 // 残り時間が長い方を優先し、より強く止める方の速さを使う
-                hitStopEndTime = Mathf.Max(hitStopEndTime, endTime);
-                currentTimeScale = Mathf.Min(currentTimeScale, scale);
-                Time.timeScale = currentTimeScale;
+                _hitStopEndTime = Mathf.Max(_hitStopEndTime, endTime);
+                _currentTimeScale = Mathf.Min(_currentTimeScale, scale);
+                Time.timeScale = _currentTimeScale;
                 return;
             }
 
-            hitStopEndTime = endTime;
-            currentTimeScale = scale;
-            Time.timeScale = currentTimeScale;
-            hitStopRoutine = StartCoroutine(HitStopRoutine());
+            _hitStopEndTime = endTime;
+            _currentTimeScale = scale;
+            Time.timeScale = _currentTimeScale;
+            _hitStopRoutine = StartCoroutine(HitStopRoutine());
         }
 
         /// <summary>
@@ -82,13 +88,13 @@ namespace GravityGame.Feedback
         /// </summary>
         public void CancelHitStop()
         {
-            if (hitStopRoutine != null)
+            if (_hitStopRoutine != null)
             {
-                StopCoroutine(hitStopRoutine);
-                hitStopRoutine = null;
-                Time.timeScale = 1f;
+                StopCoroutine(_hitStopRoutine);
+                _hitStopRoutine = null;
+                Time.timeScale = NormalTimeScale;
             }
-            currentTimeScale = 1f;
+            _currentTimeScale = NormalTimeScale;
         }
 
         /// <summary>
@@ -97,15 +103,15 @@ namespace GravityGame.Feedback
         /// </summary>
         private IEnumerator HitStopRoutine()
         {
-            while (Time.unscaledTime < hitStopEndTime)
+            while (Time.unscaledTime < _hitStopEndTime)
             {
-                float remaining = hitStopEndTime - Time.unscaledTime;
+                float remaining = _hitStopEndTime - Time.unscaledTime;
                 yield return new WaitForSecondsRealtime(remaining);
             }
 
-            hitStopRoutine = null;
-            currentTimeScale = 1f;
-            Time.timeScale = 1f;
+            _hitStopRoutine = null;
+            _currentTimeScale = NormalTimeScale;
+            Time.timeScale = NormalTimeScale;
         }
     }
 }

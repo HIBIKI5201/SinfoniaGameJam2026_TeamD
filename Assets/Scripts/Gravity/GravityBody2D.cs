@@ -18,25 +18,25 @@ namespace GravityGame.Gravity
 
         [Header("重力")]
         [Tooltip("重力を受けるかどうか。崩れる前の壁などは false にする。")]
-        [SerializeField] private bool isGravityEnabled = true;
+        [SerializeField] private bool _isGravityEnabled = true;
 
         [Tooltip("このオブジェクトだけの重力の倍率。1 で普通。")]
-        [SerializeField] private float gravityMultiplier = 1f;
+        [SerializeField] private float _gravityMultiplier = 1f;
 
         /// <summary>重力反転が起きたときに呼ばれる（GravityController のイベントを中継する）。</summary>
         public event Action<GravityDirection> OnGravityFlipped;
 
-        private Rigidbody2D rb;
-        private bool isSubscribed;
+        private Rigidbody2D _rigidbody;
+        private bool _isSubscribed;
 
         /// <summary>重力を受けているなら true。</summary>
-        public bool IsGravityEnabled => isGravityEnabled;
+        public bool IsGravityEnabled => _isGravityEnabled;
 
         /// <summary>このオブジェクトだけの重力の倍率。</summary>
         public float GravityMultiplier
         {
-            get => gravityMultiplier;
-            set => gravityMultiplier = value;
+            get => _gravityMultiplier;
+            set => _gravityMultiplier = value;
         }
 
         /// <summary>今の重力の向き（GravityController が無ければ下向き）。</summary>
@@ -67,8 +67,8 @@ namespace GravityGame.Gravity
 
         private void Awake()
         {
-            rb = GetComponent<Rigidbody2D>();
-            rb.gravityScale = 0f; // Unity 標準の重力は使わない
+            _rigidbody = GetComponent<Rigidbody2D>();
+            _rigidbody.gravityScale = 0f; // Unity 標準の重力は使わない
         }
 
         private void OnEnable()
@@ -84,17 +84,17 @@ namespace GravityGame.Gravity
 
         private void OnDisable()
         {
-            if (isSubscribed && GravityController.Instance != null)
+            if (_isSubscribed && GravityController.Instance != null)
             {
                 GravityController.Instance.OnGravityChanged -= HandleGravityChanged;
             }
-            isSubscribed = false;
+            _isSubscribed = false;
         }
 
         private void FixedUpdate()
         {
             // 重力オフ、または物理で動かない状態（Kinematic など）なら何もしない
-            if (!isGravityEnabled || rb.bodyType != RigidbodyType2D.Dynamic)
+            if (!_isGravityEnabled || _rigidbody.bodyType != RigidbodyType2D.Dynamic)
             {
                 return;
             }
@@ -113,21 +113,21 @@ namespace GravityGame.Gravity
             }
 
             // 重力で加速する
-            Vector2 velocity = rb.linearVelocity;
-            velocity += gravity * gravityMultiplier * Time.fixedDeltaTime;
+            Vector2 velocity = _rigidbody.linearVelocity;
+            velocity += gravity * _gravityMultiplier * Time.fixedDeltaTime;
 
             // 上下のスピードが速くなりすぎないように制限する
             velocity.y = Mathf.Clamp(velocity.y, -maxFallSpeed, maxFallSpeed);
 
-            rb.linearVelocity = velocity;
+            _rigidbody.linearVelocity = velocity;
         }
 
         /// <summary>
         /// 重力を受けるかどうかを切り替える。
         /// </summary>
-        public void SetGravityEnabled(bool enabled)
+        public void SetGravityEnabled(bool isEnabled)
         {
-            isGravityEnabled = enabled;
+            _isGravityEnabled = isEnabled;
         }
 
         /// <summary>
@@ -137,7 +137,7 @@ namespace GravityGame.Gravity
         public float GetSpeedAlongGravity()
         {
             Vector2 gravityDirection = -GravityUpDirection;
-            return Vector2.Dot(rb.linearVelocity, gravityDirection);
+            return Vector2.Dot(_rigidbody.linearVelocity, gravityDirection);
         }
 
         /// <summary>
@@ -145,13 +145,13 @@ namespace GravityGame.Gravity
         /// </summary>
         private void TrySubscribe()
         {
-            if (isSubscribed || GravityController.Instance == null)
+            if (_isSubscribed || GravityController.Instance == null)
             {
                 return;
             }
 
             GravityController.Instance.OnGravityChanged += HandleGravityChanged;
-            isSubscribed = true;
+            _isSubscribed = true;
         }
 
         /// <summary>
@@ -159,10 +159,10 @@ namespace GravityGame.Gravity
         /// </summary>
         private void HandleGravityChanged(GravityDirection newDirection)
         {
-            if (isGravityEnabled && rb.bodyType == RigidbodyType2D.Dynamic && GravityController.Instance != null)
+            if (_isGravityEnabled && _rigidbody.bodyType == RigidbodyType2D.Dynamic && GravityController.Instance != null)
             {
                 Vector2 newGravityDirection = new Vector2(0f, (int)newDirection);
-                rb.linearVelocity += newGravityDirection * GravityController.Instance.FlipImpulse;
+                _rigidbody.linearVelocity += newGravityDirection * GravityController.Instance.FlipImpulse;
             }
 
             OnGravityFlipped?.Invoke(newDirection);

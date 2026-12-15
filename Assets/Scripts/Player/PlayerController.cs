@@ -15,33 +15,47 @@ namespace GravityGame.Player
     [RequireComponent(typeof(Rigidbody2D), typeof(GravityBody2D), typeof(LocalCoopInputHandler))]
     public class PlayerController : MonoBehaviour, IDamageable
     {
+        // 向きを表す値（右 = 1, 左 = -1）。Scale の X の符号にもそのまま使う
+        private const int FacingRight = 1;
+        private const int FacingLeft = -1;
+
+        // 左右入力がこれより小さいときは、向きを変えない（スティックのわずかなブレを無視する）
+        private const float FacingInputThreshold = 0.01f;
+
+        // コライダーが無いときに使う、体の高さの半分（ワールド単位）
+        private const float DefaultHalfHeight = 0.5f;
+
+        // 見た目の Scale の Y の符号（重力が下なら正立 +1、上なら逆さま -1）
+        private const float UprightScaleSign = 1f;
+        private const float UpsideDownScaleSign = -1f;
+
         [Header("プレイヤー")]
         [Tooltip("1P か 2P か。1P は重力を上へ、2P は下へ反転できる。")]
-        [SerializeField] private PlayerId playerId = PlayerId.Player1;
+        [SerializeField] private PlayerId _playerId = PlayerId.Player1;
 
         [Tooltip("プレイヤーの調整値。未設定ならデフォルト値で動く。")]
-        [SerializeField] private PlayerConfig config;
+        [SerializeField] private PlayerConfig _config;
 
         [Header("見た目")]
         [Tooltip("向きや上下反転に合わせて Scale を変える見た目のルート。未設定なら自分自身。")]
-        [SerializeField] private Transform visualRoot;
+        [SerializeField] private Transform _visualRoot;
 
         [Header("射撃")]
         [Tooltip("弾が出る位置。未設定なら自分の位置。")]
-        [SerializeField] private Transform firePoint;
+        [SerializeField] private Transform _firePoint;
 
         [Tooltip("撃つ弾のプレハブ。")]
-        [SerializeField] private PlayerBullet bulletPrefab;
+        [SerializeField] private PlayerBullet _bulletPrefab;
 
         [Header("接地判定")]
         [Tooltip("地面（床・天井・箱など）として扱うレイヤー。プレイヤー自身のレイヤーは入れない。")]
-        [SerializeField] private LayerMask groundLayers;
+        [SerializeField] private LayerMask _groundLayers;
 
         [Tooltip("接地判定の位置。未設定ならコライダーの大きさから足元を自動で計算する。")]
-        [SerializeField] private Transform groundCheckPoint;
+        [SerializeField] private Transform _groundCheckPoint;
 
         [Tooltip("接地判定の円の半径。")]
-        [SerializeField] private float groundCheckRadius = 0.2f;
+        [SerializeField] private float _groundCheckRadius = 0.2f;
 
         // ---- イベント（UI や演出をつなぐ用） ----
 
@@ -60,19 +74,19 @@ namespace GravityGame.Player
         // ---- 公開プロパティ ----
 
         /// <summary>1P か 2P か。</summary>
-        public PlayerId PlayerId => playerId;
+        public PlayerId PlayerId => _playerId;
 
         /// <summary>今の HP。</summary>
         public int CurrentHp { get; private set; }
 
         /// <summary>最大 HP。</summary>
-        public int MaxHp => config.maxHp;
+        public int MaxHp => _config.MaxHp;
 
         /// <summary>生きているなら true。</summary>
         public bool IsAlive => CurrentHp > 0;
 
         /// <summary>無敵時間中なら true。</summary>
-        public bool IsInvincible => invincibleTimer > 0f;
+        public bool IsInvincible => _invincibleTimer > 0f;
 
         /// <summary>地面（床か天井）に立っているなら true。</summary>
         public bool IsGrounded { get; private set; }
@@ -82,67 +96,67 @@ namespace GravityGame.Player
         {
             get
             {
-                if (config.chargeRequiredTime <= 0f)
+                if (_config.ChargeRequiredTime <= 0f)
                 {
-                    return 1f;
+                    return 1f; // 溜め時間が 0 以下なら、いつでも満タン扱い
                 }
-                return Mathf.Clamp01(chargeTimer / config.chargeRequiredTime);
+                return Mathf.Clamp01(_chargeTimer / _config.ChargeRequiredTime);
             }
         }
 
         /// <summary>溜めが完了しているなら true。</summary>
-        public bool IsFullyCharged => chargeTimer >= config.chargeRequiredTime;
+        public bool IsFullyCharged => _chargeTimer >= _config.ChargeRequiredTime;
 
         // ---- 内部で使う変数 ----
-        private Rigidbody2D rb;
-        private GravityBody2D gravityBody;
-        private LocalCoopInputHandler input;
-        private Collider2D bodyCollider;
+        private Rigidbody2D _rigidbody;
+        private GravityBody2D _gravityBody;
+        private LocalCoopInputHandler _input;
+        private Collider2D _bodyCollider;
 
-        private int facing = 1;               // 向き（右 = 1, 左 = -1）
-        private bool jumpRequested;           // Update で押されたジャンプを FixedUpdate で実行する
-        private float chargeTimer;            // 射撃ボタンを押し続けている時間
-        private float normalFireCooldown;     // 通常弾を次に撃てるまでの時間
-        private float invincibleTimer;        // 無敵時間の残り
-        private bool isRegistered;            // InGameManager に登録済みか
-        private bool hasWarnedNoBullet;       // 弾プレハブ未設定の警告を出したか
+        private int _facing = FacingRight; // 向き（FacingRight か FacingLeft）
+        private bool _isJumpRequested;     // Update で押されたジャンプを FixedUpdate で実行する
+        private float _chargeTimer;        // 射撃ボタンを押し続けている時間
+        private float _normalFireCooldown; // 通常弾を次に撃てるまでの時間
+        private float _invincibleTimer;    // 無敵時間の残り
+        private bool _isRegistered;        // InGameManager に登録済みか
+        private bool _hasWarnedNoBullet;   // 弾プレハブ未設定の警告を出したか
 
-        private readonly List<Collider2D> groundHits = new List<Collider2D>();
+        private readonly List<Collider2D> _groundHits = new List<Collider2D>();
 
         private void Awake()
         {
-            rb = GetComponent<Rigidbody2D>();
-            gravityBody = GetComponent<GravityBody2D>();
-            input = GetComponent<LocalCoopInputHandler>();
-            bodyCollider = GetComponent<Collider2D>();
+            _rigidbody = GetComponent<Rigidbody2D>();
+            _gravityBody = GetComponent<GravityBody2D>();
+            _input = GetComponent<LocalCoopInputHandler>();
+            _bodyCollider = GetComponent<Collider2D>();
 
             // Inspector で片方だけ 2P に設定し忘れるミスを防ぐため、入力側の番号を自動で合わせる
-            input.SetPlayerId(playerId);
+            _input.SetPlayerId(_playerId);
 
             // 回転して転がらないようにする
-            rb.freezeRotation = true;
+            _rigidbody.freezeRotation = true;
 
-            if (config == null)
+            if (_config == null)
             {
                 Debug.LogWarning($"{name}: PlayerConfig が設定されていません。デフォルト値を使います。");
-                config = ScriptableObject.CreateInstance<PlayerConfig>();
+                _config = ScriptableObject.CreateInstance<PlayerConfig>();
             }
 
-            if (visualRoot == null)
+            if (_visualRoot == null)
             {
-                visualRoot = transform;
+                _visualRoot = transform;
             }
-            if (firePoint == null)
+            if (_firePoint == null)
             {
-                firePoint = transform;
+                _firePoint = transform;
             }
 
-            CurrentHp = config.maxHp;
+            CurrentHp = _config.MaxHp;
         }
 
         private void OnEnable()
         {
-            gravityBody.OnGravityFlipped += HandleGravityFlipped;
+            _gravityBody.OnGravityFlipped += HandleGravityFlipped;
             TryRegisterToManager();
         }
 
@@ -157,58 +171,58 @@ namespace GravityGame.Player
 
         private void OnDisable()
         {
-            gravityBody.OnGravityFlipped -= HandleGravityFlipped;
+            _gravityBody.OnGravityFlipped -= HandleGravityFlipped;
 
-            if (isRegistered && InGameManager.Instance != null)
+            if (_isRegistered && InGameManager.Instance != null)
             {
-                InGameManager.Instance.UnregisterPlayer(playerId);
+                InGameManager.Instance.UnregisterPlayer(_playerId);
             }
-            isRegistered = false;
+            _isRegistered = false;
         }
 
         private void Update()
         {
             // 無敵時間を減らす
-            if (invincibleTimer > 0f)
+            if (_invincibleTimer > 0f)
             {
-                invincibleTimer -= Time.deltaTime;
+                _invincibleTimer -= Time.deltaTime;
             }
 
             // 通常弾のクールタイムを減らす
-            if (normalFireCooldown > 0f)
+            if (_normalFireCooldown > 0f)
             {
-                normalFireCooldown -= Time.deltaTime;
+                _normalFireCooldown -= Time.deltaTime;
             }
 
             if (IsControlLocked())
             {
-                jumpRequested = false;
+                _isJumpRequested = false;
                 ResetCharge();
                 return;
             }
 
             // 向きの更新
-            if (input.MoveX > 0.01f && facing != 1)
+            if (_input.MoveX > FacingInputThreshold && _facing != FacingRight)
             {
-                facing = 1;
+                _facing = FacingRight;
                 UpdateVisualScale();
             }
-            else if (input.MoveX < -0.01f && facing != -1)
+            else if (_input.MoveX < -FacingInputThreshold && _facing != FacingLeft)
             {
-                facing = -1;
+                _facing = FacingLeft;
                 UpdateVisualScale();
             }
 
             // ジャンプは FixedUpdate で実行する
-            if (input.JumpPressedThisFrame)
+            if (_input.WasJumpPressedThisFrame)
             {
-                jumpRequested = true;
+                _isJumpRequested = true;
             }
 
             // 重力反転（1P は上へ、2P は下へだけ）
-            if (input.GravityFlipPressedThisFrame && GravityController.Instance != null)
+            if (_input.WasGravityFlipPressedThisFrame && GravityController.Instance != null)
             {
-                GravityController.Instance.TryFlipByPlayer(playerId);
+                GravityController.Instance.TryFlipByPlayer(_playerId);
             }
 
             UpdateShooting();
@@ -218,13 +232,13 @@ namespace GravityGame.Player
         {
             IsGrounded = CheckGrounded();
 
-            Vector2 velocity = rb.linearVelocity;
+            Vector2 velocity = _rigidbody.linearVelocity;
 
             // ---- 左右移動 ----
             float targetSpeedX = 0f;
             if (!IsControlLocked())
             {
-                targetSpeedX = input.MoveX * config.moveSpeed;
+                targetSpeedX = _input.MoveX * _config.MoveSpeed;
             }
 
             if (IsGrounded)
@@ -235,22 +249,22 @@ namespace GravityGame.Player
             else
             {
                 // 空中では少しだけ滑らかに近づける
-                velocity.x = Mathf.Lerp(velocity.x, targetSpeedX, config.airControlRate);
+                velocity.x = Mathf.Lerp(velocity.x, targetSpeedX, _config.AirControlRate);
             }
 
             // ---- ジャンプ（一段だけ） ----
-            if (jumpRequested)
+            if (_isJumpRequested)
             {
-                jumpRequested = false;
+                _isJumpRequested = false;
                 if (IsGrounded)
                 {
                     // 頭上の方向へ跳ぶ（天井に立っているときは下へ跳ぶ）
-                    Vector2 up = gravityBody.GravityUpDirection;
-                    velocity.y = up.y * config.jumpForce;
+                    Vector2 up = _gravityBody.GravityUpDirection;
+                    velocity.y = up.y * _config.JumpForce;
                 }
             }
 
-            rb.linearVelocity = velocity;
+            _rigidbody.linearVelocity = velocity;
         }
 
         // =====================================================================
@@ -263,10 +277,10 @@ namespace GravityGame.Player
         private void UpdateShooting()
         {
             // 押している間は溜める
-            if (input.FireHeld)
+            if (_input.IsFireHeld)
             {
                 float previousRatio = ChargeRatio;
-                chargeTimer += Time.deltaTime;
+                _chargeTimer += Time.deltaTime;
                 if (!Mathf.Approximately(previousRatio, ChargeRatio))
                 {
                     OnChargeChanged?.Invoke(ChargeRatio);
@@ -274,14 +288,14 @@ namespace GravityGame.Player
             }
 
             // 押した瞬間に通常弾（タップ撃ち）
-            if (input.FirePressedThisFrame && normalFireCooldown <= 0f)
+            if (_input.WasFirePressedThisFrame && _normalFireCooldown <= 0f)
             {
                 Shoot(false);
-                normalFireCooldown = config.normalFireInterval;
+                _normalFireCooldown = _config.NormalFireInterval;
             }
 
             // 離した瞬間、溜めが完了していれば溜め弾
-            if (input.FireReleasedThisFrame)
+            if (_input.WasFireReleasedThisFrame)
             {
                 if (IsFullyCharged)
                 {
@@ -297,25 +311,25 @@ namespace GravityGame.Player
         /// <param name="isCharged">溜め弾なら true。</param>
         private void Shoot(bool isCharged)
         {
-            if (bulletPrefab == null)
+            if (_bulletPrefab == null)
             {
                 // 未設定でも止まらないように、警告を1回だけ出して何もしない
-                if (!hasWarnedNoBullet)
+                if (!_hasWarnedNoBullet)
                 {
-                    Debug.LogWarning($"{name}: bulletPrefab が設定されていないため、弾を撃てません。");
-                    hasWarnedNoBullet = true;
+                    Debug.LogWarning($"{name}: Bullet Prefab が設定されていないため、弾を撃てません。");
+                    _hasWarnedNoBullet = true;
                 }
                 return;
             }
 
-            float speed = isCharged ? config.chargeBulletSpeed : config.normalBulletSpeed;
-            int damage = isCharged ? config.chargeDamage : config.normalDamage;
-            Vector2 direction = new Vector2(facing, 0f);
+            float speed = isCharged ? _config.ChargeBulletSpeed : _config.NormalBulletSpeed;
+            int damage = isCharged ? _config.ChargeDamage : _config.NormalDamage;
+            Vector2 direction = new Vector2(_facing, 0f);
 
-            PlayerBullet bullet = Instantiate(bulletPrefab, firePoint.position, Quaternion.identity);
+            PlayerBullet bullet = Instantiate(_bulletPrefab, _firePoint.position, Quaternion.identity);
             if (isCharged)
             {
-                bullet.transform.localScale *= config.chargeBulletScale;
+                bullet.transform.localScale *= _config.ChargeBulletScale;
             }
             bullet.Initialize(direction, speed, damage, isCharged, gameObject);
 
@@ -325,9 +339,9 @@ namespace GravityGame.Player
         /// <summary>溜めをリセットする。</summary>
         private void ResetCharge()
         {
-            if (chargeTimer > 0f)
+            if (_chargeTimer > 0f)
             {
-                chargeTimer = 0f;
+                _chargeTimer = 0f;
                 OnChargeChanged?.Invoke(0f);
             }
         }
@@ -347,12 +361,12 @@ namespace GravityGame.Player
             }
 
             CurrentHp = Mathf.Max(0, CurrentHp - amount);
-            invincibleTimer = config.invincibleDuration;
+            _invincibleTimer = _config.InvincibleDuration;
             OnHpChanged?.Invoke(CurrentHp, MaxHp);
 
             if (knockback != Vector2.zero)
             {
-                rb.linearVelocity = knockback;
+                _rigidbody.linearVelocity = knockback;
             }
 
             if (CurrentHp <= 0)
@@ -365,11 +379,11 @@ namespace GravityGame.Player
         private void Defeat()
         {
             ResetCharge();
-            OnDefeated?.Invoke(playerId);
+            OnDefeated?.Invoke(_playerId);
 
             if (InGameManager.Instance != null)
             {
-                InGameManager.Instance.NotifyPlayerDefeated(playerId);
+                InGameManager.Instance.NotifyPlayerDefeated(_playerId);
             }
         }
 
@@ -398,13 +412,13 @@ namespace GravityGame.Player
         /// <summary>InGameManager にプレイヤーを登録する（二重登録しないようにフラグで管理）。</summary>
         private void TryRegisterToManager()
         {
-            if (isRegistered || InGameManager.Instance == null)
+            if (_isRegistered || InGameManager.Instance == null)
             {
                 return;
             }
 
-            InGameManager.Instance.RegisterPlayer(playerId);
-            isRegistered = true;
+            InGameManager.Instance.RegisterPlayer(_playerId);
+            _isRegistered = true;
         }
 
         /// <summary>重力が反転したら、見た目の上下を合わせる。</summary>
@@ -419,10 +433,10 @@ namespace GravityGame.Player
         /// </summary>
         private void UpdateVisualScale()
         {
-            Vector3 scale = visualRoot.localScale;
-            scale.x = Mathf.Abs(scale.x) * facing;
-            scale.y = Mathf.Abs(scale.y) * (gravityBody.CurrentDirection == GravityDirection.Down ? 1f : -1f);
-            visualRoot.localScale = scale;
+            Vector3 scale = _visualRoot.localScale;
+            scale.x = Mathf.Abs(scale.x) * _facing;
+            scale.y = Mathf.Abs(scale.y) * (_gravityBody.CurrentDirection == GravityDirection.Down ? UprightScaleSign : UpsideDownScaleSign);
+            _visualRoot.localScale = scale;
         }
 
         /// <summary>
@@ -431,23 +445,23 @@ namespace GravityGame.Player
         private Vector2 GetGroundCheckPosition()
         {
             Vector2 center = transform.position;
-            Vector2 down = -gravityBody.GravityUpDirection;
+            Vector2 down = -_gravityBody.GravityUpDirection;
 
-            if (groundCheckPoint != null)
+            if (_groundCheckPoint != null)
             {
                 // 置かれた位置から「中心からの距離」だけ使い、上下は重力の向きに合わせる
-                Vector2 offset = (Vector2)groundCheckPoint.position - center;
+                Vector2 offset = (Vector2)_groundCheckPoint.position - center;
                 return center + new Vector2(offset.x, 0f) + down * Mathf.Abs(offset.y);
             }
 
-            // 未設定なら、コライダーの下端から groundCheckDistance だけ先まで届く位置に円を置く
-            float halfHeight = 0.5f;
-            if (bodyCollider != null)
+            // 未設定なら、コライダーの下端から PlayerConfig の GroundCheckDistance だけ先まで届く位置に円を置く
+            float halfHeight = DefaultHalfHeight;
+            if (_bodyCollider != null)
             {
-                center = bodyCollider.bounds.center;
-                halfHeight = bodyCollider.bounds.extents.y;
+                center = _bodyCollider.bounds.center;
+                halfHeight = _bodyCollider.bounds.extents.y;
             }
-            float distance = halfHeight + config.groundCheckDistance - groundCheckRadius;
+            float distance = halfHeight + _config.GroundCheckDistance - _groundCheckRadius;
             return center + down * distance;
         }
 
@@ -455,14 +469,14 @@ namespace GravityGame.Player
         private bool CheckGrounded()
         {
             ContactFilter2D filter = new ContactFilter2D();
-            filter.SetLayerMask(groundLayers);
+            filter.SetLayerMask(_groundLayers);
             filter.useTriggers = false;
 
-            int count = Physics2D.OverlapCircle(GetGroundCheckPosition(), groundCheckRadius, filter, groundHits);
+            int count = Physics2D.OverlapCircle(GetGroundCheckPosition(), _groundCheckRadius, filter, _groundHits);
             for (int i = 0; i < count; i++)
             {
                 // 自分自身のコライダーは無視する
-                if (groundHits[i].attachedRigidbody != rb)
+                if (_groundHits[i].attachedRigidbody != _rigidbody)
                 {
                     return true;
                 }
@@ -473,18 +487,18 @@ namespace GravityGame.Player
         private void OnDrawGizmosSelected()
         {
             // シーンビューで接地判定の位置を確認できるようにする
-            if (gravityBody == null)
+            if (_gravityBody == null)
             {
-                gravityBody = GetComponent<GravityBody2D>();
-                bodyCollider = GetComponent<Collider2D>();
+                _gravityBody = GetComponent<GravityBody2D>();
+                _bodyCollider = GetComponent<Collider2D>();
             }
-            if (config == null || gravityBody == null)
+            if (_config == null || _gravityBody == null)
             {
                 return;
             }
 
             Gizmos.color = IsGrounded ? Color.green : Color.red;
-            Gizmos.DrawWireSphere(GetGroundCheckPosition(), groundCheckRadius);
+            Gizmos.DrawWireSphere(GetGroundCheckPosition(), _groundCheckRadius);
         }
     }
 }

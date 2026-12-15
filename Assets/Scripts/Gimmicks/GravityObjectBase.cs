@@ -13,85 +13,90 @@ namespace GravityGame.Gimmicks
     [RequireComponent(typeof(Rigidbody2D), typeof(GravityBody2D), typeof(Collider2D))]
     public class GravityObjectBase : MonoBehaviour
     {
+        // 相手が「落ちていく先」にいるとみなす向きの近さ（内積。1 で真下、0 で真横）。
+        // これより小さいときは、横からぶつかっただけとして押し潰さない
+        private const float CrushDirectionDotThreshold = 0.3f;
+
         [Header("設定")]
         [Tooltip("ギミックの調整値。未設定ならデフォルト値で動く。")]
-        [SerializeField] protected GimmickConfig config;
+        [SerializeField] protected GimmickConfig _config;
 
         [Header("圧殺")]
         [Tooltip("押し潰せる相手のレイヤー（敵・崩れる壁など）。")]
-        [SerializeField] protected LayerMask crushTargetLayers;
+        [SerializeField] protected LayerMask _crushTargetLayers;
 
         [Header("演出")]
         [Tooltip("重力で動かせる物だと分かるように光らせるパーティクル（無くてもよい）。")]
-        [SerializeField] protected ParticleSystem gravityAuraParticle;
+        [SerializeField] protected ParticleSystem _gravityAuraParticle;
 
         /// <summary>相手を押し潰したときに呼ばれる。引数は押し潰した相手。</summary>
         public event Action<GameObject> OnCrushedTarget;
 
-        protected Rigidbody2D rb;
-        protected GravityBody2D gravityBody;
+        protected Rigidbody2D _rigidbody;
+        protected GravityBody2D _gravityBody;
 
         // 1つ前の FixedUpdate で記録した「重力方向のスピード」。
         // ぶつかった瞬間はもう速度が 0 になっていることがあるので、ぶつかる前の値を覚えておく。
-        protected float lastGravitySpeed;
+        protected float _lastGravitySpeed;
 
         /// <summary>ギミックの調整値。</summary>
-        protected GimmickConfig Config => config;
+        protected GimmickConfig Config => _config;
 
         protected virtual void Awake()
         {
-            rb = GetComponent<Rigidbody2D>();
-            gravityBody = GetComponent<GravityBody2D>();
+            _rigidbody = GetComponent<Rigidbody2D>();
+            _gravityBody = GetComponent<GravityBody2D>();
 
-            if (config == null)
+            if (_config == null)
             {
                 Debug.LogWarning($"{name}: GimmickConfig が設定されていません。デフォルト値を使います。");
-                config = ScriptableObject.CreateInstance<GimmickConfig>();
+                _config = ScriptableObject.CreateInstance<GimmickConfig>();
             }
 
-            gravityBody.GravityMultiplier = config.gravityMultiplier;
+            _gravityBody.GravityMultiplier = _config.GravityMultiplier;
         }
 
         protected virtual void OnEnable()
         {
-            gravityBody.OnGravityFlipped += OnGravityFlipped;
+            _gravityBody.OnGravityFlipped += OnGravityFlipped;
         }
 
         protected virtual void OnDisable()
         {
-            gravityBody.OnGravityFlipped -= OnGravityFlipped;
+            _gravityBody.OnGravityFlipped -= OnGravityFlipped;
         }
 
         protected virtual void FixedUpdate()
         {
-            lastGravitySpeed = gravityBody.GetSpeedAlongGravity();
+            _lastGravitySpeed = _gravityBody.GetSpeedAlongGravity();
         }
 
         protected virtual void OnCollisionEnter2D(Collision2D collision)
         {
             // 重力で動いていないときは押し潰さない
-            if (!gravityBody.IsGravityEnabled)
+            if (!_gravityBody.IsGravityEnabled)
             {
                 return;
             }
 
             // ぶつかる前のスピードが遅ければ押し潰さない
-            if (lastGravitySpeed < config.crushMinSpeed)
+            if (_lastGravitySpeed < _config.CrushMinSpeed)
             {
                 return;
             }
 
             // 押し潰せるレイヤーか調べる
+            // （1 << layer で「そのレイヤーだけ 1 のビット」を作り、マスクと重なるか調べる）
             GameObject targetObject = collision.gameObject;
-            if ((crushTargetLayers.value & (1 << targetObject.layer)) == 0)
+            if ((_crushTargetLayers.value & (1 << targetObject.layer)) == 0)
             {
                 return;
             }
 
             // 相手が重力の方向（自分の落ちていく先）にいるか調べる。横からぶつかっただけなら潰さない
-            Vector2 fallDirection = -gravityBody.GravityUpDirection;
+            Vector2 fallDirection = -_gravityBody.GravityUpDirection;
             Vector2 toTarget = collision.collider.bounds.center - transform.position;
-            if (Vector2.Dot(toTarget.normalized, fallDirection) < 0.3f)
+            if (Vector2.Dot(toTarget.normalized, fallDirection) < CrushDirectionDotThreshold)
             {
                 return;
             }
@@ -104,7 +109,7 @@ namespace GravityGame.Gimmicks
             }
 
             // 押し潰す！
-            target.TakeDamage(config.crushDamage, fallDirection * config.crushKnockback, true);
+            target.TakeDamage(_config.CrushDamage, fallDirection * _config.CrushKnockback, true);
             OnCrushedTarget?.Invoke(targetObject);
             OnCrushed(targetObject);
         }
@@ -112,20 +117,20 @@ namespace GravityGame.Gimmicks
         /// <summary>
         /// 重力で動かせることを示すパーティクルのオン・オフ。
         /// </summary>
-        public void SetGravityAuraActive(bool active)
+        public void SetGravityAuraActive(bool isActive)
         {
-            if (gravityAuraParticle == null)
+            if (_gravityAuraParticle == null)
             {
                 return;
             }
 
-            if (active)
+            if (isActive)
             {
-                gravityAuraParticle.Play();
+                _gravityAuraParticle.Play();
             }
             else
             {
-                gravityAuraParticle.Stop();
+                _gravityAuraParticle.Stop();
             }
         }
 
