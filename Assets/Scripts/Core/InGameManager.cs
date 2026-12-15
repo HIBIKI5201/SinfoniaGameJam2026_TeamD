@@ -1,15 +1,17 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace GravityGame.Core
 {
     /// <summary>
     /// シーン内のゲーム進行（ステート）を管理する。
-    /// プレイヤーの生存も見張り、全員倒れたらゲームオーバーにする。
+    /// 1P・2P で共有するチームHPも管理し、0 になったらゲームオーバーにする。
     /// </summary>
     public class InGameManager : MonoBehaviour
     {
+        // チーム共有HPの最大値の下限（0 以下だと始まった瞬間にゲームオーバーになるため）
+        private const int MinTeamMaxHp = 1;
+
         /// <summary>シーンに1つだけあるこのマネージャー。無ければ null。</summary>
         public static InGameManager Instance { get; private set; }
 
@@ -17,15 +19,30 @@ namespace GravityGame.Core
         [Tooltip("シーン開始時のステート。テストですぐ遊びたいときは Chase にする。")]
         [SerializeField] private GameState _initialState = GameState.Chase;
 
+        [Header("チーム共有HP")]
+        [Tooltip("1P・2P で共有する最大HP。")]
+        [SerializeField] private int _teamMaxHp = 6;
+
         /// <summary>今のステート。</summary>
         public GameState CurrentState { get; private set; }
 
         /// <summary>ステートが変わったときに呼ばれる。引数は（前のステート, 新しいステート）。</summary>
         public event Action<GameState, GameState> OnStateChanged;
 
-        // 登録中のプレイヤーと、そのうち倒れたプレイヤー
-        private readonly List<PlayerId> _registeredPlayers = new List<PlayerId>();
-        private readonly List<PlayerId> _defeatedPlayers = new List<PlayerId>();
+        /// <summary>チーム共有の最大HP（1 以上）。</summary>
+        public int TeamMaxHp => Mathf.Max(MinTeamMaxHp, _teamMaxHp);
+
+        /// <summary>チーム共有の今のHP。</summary>
+        public int TeamCurrentHp { get; private set; }
+
+        /// <summary>チームのHPが残っているなら true。</summary>
+        public bool IsTeamAlive => TeamCurrentHp > 0;
+
+        /// <summary>チーム共有HPが変わったときに呼ばれる。引数は（今のHP, 最大HP）。</summary>
+        public event Action<int, int> OnTeamHpChanged;
+
+        /// <summary>チームがダメージを受けたときに呼ばれる。引数は（ダメージを受けたプレイヤー, ダメージ量）。</summary>
+        public event Action<PlayerId, int> OnTeamDamaged;
 
         private void Awake()
         {
@@ -41,6 +58,9 @@ namespace GravityGame.Core
 
             // Awake で決めておくと、他のスクリプトの Start から正しいステートが読める
             CurrentState = _initialState;
+
+            // チーム共有HPを満タンにする（プレイヤーの Start から正しい値が読めるように Awake で決める）
+            TeamCurrentHp = TeamMaxHp;
         }
 
         private void OnDestroy()
@@ -96,53 +116,29 @@ namespace GravityGame.Core
             }
         }
 
-        /// <summary>プレイヤーを生存監視の対象に登録する。</summary>
-        public void RegisterPlayer(PlayerId id)
-        {
-            if (!_registeredPlayers.Contains(id))
-            {
-                _registeredPlayers.Add(id);
-            }
-        }
-
-        /// <summary>プレイヤーを生存監視の対象から外す。</summary>
-        public void UnregisterPlayer(PlayerId id)
-        {
-            _registeredPlayers.Remove(id);
-            _defeatedPlayers.Remove(id);
-        }
-
         /// <summary>
-        /// プレイヤーが倒れたときに呼ぶ。
-        /// 登録中のプレイヤー全員が倒れていたらゲームオーバーにする（1人だけのテストでも動く）。
+        /// チーム共有HPを減らす。0 になったらゲームオーバーにする。
+        /// 無敵時間はプレイヤーごとに PlayerController 側で管理する。
         /// </summary>
-        public void NotifyPlayerDefeated(PlayerId id)
+        /// <param name="amount">ダメージ量。</param>
+        /// <param name="damagedPlayer">ダメージを受けたプレイヤー。</param>
+        /// <returns>HP を減らしたら true。もう 0 のときや、ダメージ量が 0 以下のときは false。</returns>
+        public bool DamageTeam(int amount, PlayerId damagedPlayer)
         {
-            if (!_defeatedPlayers.Contains(id))
+            if (!IsTeamAlive || amount <= 0)
             {
-                _defeatedPlayers.Add(id);
+                return false;
             }
 
-            if (!IsPlaying())
-            {
-                return;
-            }
+            TeamCurrentHp = Mathf.Max(0, TeamCurrentHp - amount);
+            OnTeamHpChanged?.Invoke(TeamCurrentHp, TeamMaxHp);
+            OnTeamDamaged?.Invoke(damagedPlayer, amount);
 
-            // 登録中のプレイヤーが全員倒れているか調べる
-            bool areAllDefeated = _registeredPlayers.Count > 0;
-            foreach (PlayerId player in _registeredPlayers)
-            {
-                if (!_defeatedPlayers.Contains(player))
-                {
-                    areAllDefeated = false;
-                    break;
-                }
-            }
-
-            if (areAllDefeated)
+            if (TeamCurrentHp <= 0 && IsPlaying())
             {
                 ChangeState(GameState.GameOver);
             }
+            return true;
         }
 
         /// <summary>今がプレイ中（追跡パートかボス戦）なら true。</summary>

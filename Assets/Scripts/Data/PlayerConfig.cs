@@ -23,7 +23,7 @@ namespace GravityGame.Data
         [SerializeField] private float _groundCheckDistance = 0.15f;
 
         [Header("体力")]
-        [Tooltip("最大HP。")]
+        [Tooltip("単体テスト時（InGameManager が無いとき）に使う最大HP。通常は InGameManager のチーム共有HPを使う。")]
         [SerializeField] private int _maxHp = 5;
 
         [Tooltip("ダメージを受けた後の無敵時間（秒）。")]

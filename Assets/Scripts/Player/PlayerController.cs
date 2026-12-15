@@ -9,8 +9,9 @@ using UnityEngine;
 namespace GravityGame.Player
 {
     /// <summary>
-    /// プレイヤーの操作（移動・ジャンプ・重力反転・射撃）と体力を管理する。
+    /// プレイヤーの操作（移動・ジャンプ・重力反転・射撃）と被弾を管理する。
     /// 入力は LocalCoopInputHandler、重力は GravityBody2D から受け取る。
+    /// HP は InGameManager のチーム共有HPを使い、無敵時間だけはプレイヤーごとに持つ。
     /// </summary>
     [RequireComponent(typeof(Rigidbody2D), typeof(GravityBody2D), typeof(LocalCoopInputHandler))]
     public class PlayerController : MonoBehaviour, IDamageable
@@ -28,6 +29,15 @@ namespace GravityGame.Player
         // 見た目の Scale の Y の符号（重力が下なら正立 +1、上なら逆さま -1）
         private const float UprightScaleSign = 1f;
         private const float UpsideDownScaleSign = -1f;
+
+        // 無敵中の点滅：この秒数ごとに「普通の見た目」と「薄い見た目」を切り替える
+        private const float InvincibleBlinkInterval = 0.08f;
+
+        // 無敵中の点滅で薄くなったときのアルファ（不透明度）
+        private const float InvincibleBlinkAlpha = 0.35f;
+
+        // 点滅は「普通」「薄い」の2つの見た目を交互に繰り返す
+        private const int BlinkPatternCount = 2;
 
         [Header("プレイヤー")]
         [Tooltip("1P か 2P か。1P は重力を上へ、2P は下へ反転できる。")]
@@ -76,11 +86,11 @@ namespace GravityGame.Player
         /// <summary>1P か 2P か。</summary>
         public PlayerId PlayerId => _playerId;
 
-        /// <summary>今の HP。</summary>
-        public int CurrentHp { get; private set; }
+        /// <summary>今の HP（チーム共有）。InGameManager が無いとき（単体テスト）は自分だけの HP。</summary>
+        public int CurrentHp => InGameManager.Instance != null ? InGameManager.Instance.TeamCurrentHp : _fallbackHp;
 
-        /// <summary>最大 HP。</summary>
-        public int MaxHp => _config.MaxHp;
+        /// <summary>最大 HP（チーム共有）。InGameManager が無いとき（単体テスト）は PlayerConfig の値。</summary>
+        public int MaxHp => InGameManager.Instance != null ? InGameManager.Instance.TeamMaxHp : _config.MaxHp;
 
         /// <summary>生きているなら true。</summary>
         public bool IsAlive => CurrentHp > 0;
@@ -117,9 +127,18 @@ namespace GravityGame.Player
         private bool _isJumpRequested;     // Update で押されたジャンプを FixedUpdate で実行する
         private float _chargeTimer;        // 射撃ボタンを押し続けている時間
         private float _normalFireCooldown; // 通常弾を次に撃てるまでの時間
-        private float _invincibleTimer;    // 無敵時間の残り
-        private bool _isRegistered;        // InGameManager に登録済みか
+        private float _invincibleTimer;    // 無敵時間の残り（プレイヤーごと）
         private bool _hasWarnedNoBullet;   // 弾プレハブ未設定の警告を出したか
+
+        private int _fallbackHp;                    // InGameManager が無いとき（単体テスト）だけ使う HP
+        private InGameManager _subscribedManager;   // HP の変化を購読している InGameManager
+        private bool _isDefeated;                   // もう倒れた処理をしたか（二重に倒れないため）
+
+        private Vector2 _tetherPullVelocity;        // 紐（PlayerTether）から渡される引き戻しの速度
+
+        private SpriteRenderer[] _visualRenderers;  // 無敵中に点滅させる見た目
+        private float[] _originalAlphas;            // 点滅させる前の、それぞれのアルファ
+        private bool _isBlinking;                   // 今点滅しているか（終わったら元に戻すため）
 
         private readonly List<Collider2D> _groundHits = new List<Collider2D>();
 
@@ -151,19 +170,27 @@ namespace GravityGame.Player
                 _firePoint = transform;
             }
 
-            CurrentHp = _config.MaxHp;
+            _fallbackHp = _config.MaxHp;
+
+            // 点滅用に、見た目の SpriteRenderer と元のアルファを覚えておく
+            _visualRenderers = _visualRoot.GetComponentsInChildren<SpriteRenderer>();
+            _originalAlphas = new float[_visualRenderers.Length];
+            for (int i = 0; i < _visualRenderers.Length; i++)
+            {
+                _originalAlphas[i] = _visualRenderers[i].color.a;
+            }
         }
 
         private void OnEnable()
         {
             _gravityBody.OnGravityFlipped += HandleGravityFlipped;
-            TryRegisterToManager();
+            TrySubscribeToManager();
         }
 
         private void Start()
         {
             // OnEnable の時点で InGameManager がまだ準備できていなかった場合に備えて、もう一度試す
-            TryRegisterToManager();
+            TrySubscribeToManager();
 
             UpdateVisualScale();
             OnHpChanged?.Invoke(CurrentHp, MaxHp);
@@ -173,11 +200,15 @@ namespace GravityGame.Player
         {
             _gravityBody.OnGravityFlipped -= HandleGravityFlipped;
 
-            if (_isRegistered && InGameManager.Instance != null)
+            if (_subscribedManager != null)
             {
-                InGameManager.Instance.UnregisterPlayer(_playerId);
+                _subscribedManager.OnTeamHpChanged -= HandleTeamHpChanged;
             }
-            _isRegistered = false;
+            _subscribedManager = null;
+
+            // 無効になったら、紐の引き戻しと点滅を止める
+            _tetherPullVelocity = Vector2.zero;
+            RestoreVisualAlpha();
         }
 
         private void Update()
@@ -187,6 +218,9 @@ namespace GravityGame.Player
             {
                 _invincibleTimer -= Time.deltaTime;
             }
+
+            // 無敵中だけ点滅させる（被弾した本人だけが点滅する）
+            UpdateInvincibleBlink();
 
             // 通常弾のクールタイムを減らす
             if (_normalFireCooldown > 0f)
@@ -261,6 +295,23 @@ namespace GravityGame.Player
                     // 頭上の方向へ跳ぶ（天井に立っているときは下へ跳ぶ）
                     Vector2 up = _gravityBody.GravityUpDirection;
                     velocity.y = up.y * _config.JumpForce;
+                }
+            }
+
+            // ---- 紐（PlayerTether）による引き戻し ----
+            if (!IsControlLocked())
+            {
+                // 左右は毎フレーム目標スピードで上書きされるので、そのまま引き戻し速度を足す
+                velocity.x += _tetherPullVelocity.x;
+
+                // 上下は毎フレーム足すと加速し続けるため、引っ張る向きに対して最低でもその速度になるようにする
+                if (_tetherPullVelocity.y > 0f)
+                {
+                    velocity.y = Mathf.Max(velocity.y, _tetherPullVelocity.y);
+                }
+                else if (_tetherPullVelocity.y < 0f)
+                {
+                    velocity.y = Mathf.Min(velocity.y, _tetherPullVelocity.y);
                 }
             }
 
@@ -352,6 +403,7 @@ namespace GravityGame.Player
 
         /// <summary>
         /// ダメージを受ける。無敵時間中や、もう倒れているときは何もしない。
+        /// HP はチーム共有なので InGameManager に減らしてもらう。無敵時間とノックバックは自分だけ。
         /// </summary>
         public void TakeDamage(int amount, Vector2 knockback = default, bool isCrush = false)
         {
@@ -360,16 +412,46 @@ namespace GravityGame.Player
                 return;
             }
 
-            CurrentHp = Mathf.Max(0, CurrentHp - amount);
+            // 無敵時間はプレイヤーごと（もう1人は無敵にならない）
             _invincibleTimer = _config.InvincibleDuration;
-            OnHpChanged?.Invoke(CurrentHp, MaxHp);
 
+            // ノックバックは被弾した本人だけ
             if (knockback != Vector2.zero)
             {
                 _rigidbody.linearVelocity = knockback;
             }
 
-            if (CurrentHp <= 0)
+            if (InGameManager.Instance != null)
+            {
+                // HP が変わると OnTeamHpChanged → HandleTeamHpChanged が呼ばれる
+                InGameManager.Instance.DamageTeam(amount, _playerId);
+                return;
+            }
+
+            // InGameManager が無いとき（単体テスト）は自分の HP を減らす
+            _fallbackHp = Mathf.Max(0, _fallbackHp - amount);
+            OnHpChanged?.Invoke(_fallbackHp, _config.MaxHp);
+            if (_fallbackHp <= 0 && !_isDefeated)
+            {
+                Defeat();
+            }
+        }
+
+        /// <summary>
+        /// 紐（PlayerTether）から引き戻しの速度を受け取る。FixedUpdate で移動の速度に足す。
+        /// </summary>
+        /// <param name="pullVelocity">引き戻しの速度。引っ張らないときは Vector2.zero。</param>
+        public void SetTetherPullVelocity(Vector2 pullVelocity)
+        {
+            _tetherPullVelocity = pullVelocity;
+        }
+
+        /// <summary>チーム共有HPが変わったとき。UI 用のイベントを流し、0 になったら倒れる。</summary>
+        private void HandleTeamHpChanged(int hp, int maxHp)
+        {
+            OnHpChanged?.Invoke(hp, maxHp);
+
+            if (hp <= 0 && !_isDefeated)
             {
                 Defeat();
             }
@@ -378,13 +460,66 @@ namespace GravityGame.Player
         /// <summary>倒れたときの処理。</summary>
         private void Defeat()
         {
+            _isDefeated = true;
             ResetCharge();
             OnDefeated?.Invoke(_playerId);
+        }
 
-            if (InGameManager.Instance != null)
+        /// <summary>
+        /// 無敵中は見た目を点滅させ、無敵が終わったら元のアルファに戻す。
+        /// </summary>
+        private void UpdateInvincibleBlink()
+        {
+            if (_visualRenderers.Length == 0)
             {
-                InGameManager.Instance.NotifyPlayerDefeated(_playerId);
+                return;
             }
+
+            if (!IsInvincible)
+            {
+                if (_isBlinking)
+                {
+                    RestoreVisualAlpha();
+                }
+                return;
+            }
+
+            // 残り時間を InvincibleBlinkInterval で区切り、偶数番目は普通・奇数番目は薄くする
+            int blinkStep = Mathf.FloorToInt(_invincibleTimer / InvincibleBlinkInterval);
+            bool isFaded = blinkStep % BlinkPatternCount != 0;
+
+            for (int i = 0; i < _visualRenderers.Length; i++)
+            {
+                if (_visualRenderers[i] == null)
+                {
+                    continue;
+                }
+                Color color = _visualRenderers[i].color;
+                color.a = isFaded ? InvincibleBlinkAlpha : _originalAlphas[i];
+                _visualRenderers[i].color = color;
+            }
+            _isBlinking = true;
+        }
+
+        /// <summary>点滅で変えたアルファを元に戻す。</summary>
+        private void RestoreVisualAlpha()
+        {
+            if (_visualRenderers == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _visualRenderers.Length; i++)
+            {
+                if (_visualRenderers[i] == null)
+                {
+                    continue;
+                }
+                Color color = _visualRenderers[i].color;
+                color.a = _originalAlphas[i];
+                _visualRenderers[i].color = color;
+            }
+            _isBlinking = false;
         }
 
         // =====================================================================
@@ -409,16 +544,16 @@ namespace GravityGame.Player
             return !InGameManager.Instance.IsPlaying();
         }
 
-        /// <summary>InGameManager にプレイヤーを登録する（二重登録しないようにフラグで管理）。</summary>
-        private void TryRegisterToManager()
+        /// <summary>InGameManager のチーム共有HPの変化を購読する（二重に購読しないように相手を覚えておく）。</summary>
+        private void TrySubscribeToManager()
         {
-            if (_isRegistered || InGameManager.Instance == null)
+            if (_subscribedManager != null || InGameManager.Instance == null)
             {
                 return;
             }
 
-            InGameManager.Instance.RegisterPlayer(_playerId);
-            _isRegistered = true;
+            _subscribedManager = InGameManager.Instance;
+            _subscribedManager.OnTeamHpChanged += HandleTeamHpChanged;
         }
 
         /// <summary>重力が反転したら、見た目の上下を合わせる。</summary>
