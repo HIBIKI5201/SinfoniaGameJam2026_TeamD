@@ -16,12 +16,12 @@ MonoBehaviour:
     m_Name: Toggle Debug HUD
     m_Type: 1
     m_ExpectedControlType: 
-    m_Id: 75bbe150-28ae-4bd8-ab57-961e3327b8b8
+    m_Id: 33e9417e-482f-4c38-9b01-2b7428cfe4be
     m_Processors: 
     m_Interactions: 
     m_SingletonActionBindings:
     - m_Name: ButtonWithTwoModifiers
-      m_Id: 8bf1266d-c814-4b8b-ac2c-c1497aca7934
+      m_Id: 6d200fc3-b108-4672-b4b9-1b946b548556
       m_Path: ButtonWithTwoModifiers
       m_Interactions: 
       m_Processors: 
@@ -29,7 +29,7 @@ MonoBehaviour:
       m_Action: Toggle Debug HUD
       m_Flags: 4
     - m_Name: Modifier1
-      m_Id: 09e7595d-7448-4b67-8a05-3917d1a53772
+      m_Id: bea6078c-6eb4-4e28-bd14-5722f4db76a7
       m_Path: <Keyboard>/shift
       m_Interactions: 
       m_Processors: 
@@ -37,7 +37,7 @@ MonoBehaviour:
       m_Action: Toggle Debug HUD
       m_Flags: 8
     - m_Name: Modifier2
-      m_Id: cb7d320b-416a-4add-a80e-553d6294e1ba
+      m_Id: 703a3345-fa07-4a35-ac61-622636cc750c
       m_Path: <Keyboard>/d
       m_Interactions: 
       m_Processors: 
@@ -45,7 +45,7 @@ MonoBehaviour:
       m_Action: Toggle Debug HUD
       m_Flags: 8
     - m_Name: Button
-      m_Id: 929dedb2-7993-4b19-8a0a-f7fd19c842f3
+      m_Id: 15dae503-8de7-4415-8fd4-722ac62f2a93
       m_Path: <Keyboard>/p
       m_Interactions: 
       m_Processors: 

@@ -19,4 +19,4 @@ MonoBehaviour:
   _suite: 0
   _sonority: 0
   _debugHUD: 0
-  _isSetupCompleted: 0
+  _isSetupCompleted: 1
