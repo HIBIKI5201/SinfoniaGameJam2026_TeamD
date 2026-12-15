@@ -12,24 +12,24 @@ namespace GravityGame.Enemies
     {
         [Header("生成する敵")]
         [Tooltip("生み出す敵のプレハブ。")]
-        [SerializeField] private EnemyController enemyPrefab;
+        [SerializeField] private EnemyController _enemyPrefab;
 
         [Tooltip("敵を出す位置（順番に使う）。空ならこのスポナーの位置に出す。")]
-        [SerializeField] private Transform[] spawnPoints;
+        [SerializeField] private Transform[] _spawnPoints;
 
         [Header("生成のペース")]
         [Tooltip("敵を出す間隔（秒）。")]
-        [SerializeField] private float spawnInterval = 4.0f;
+        [SerializeField] private float _spawnInterval = 4.0f;
 
         [Tooltip("同時に出ていられる敵の最大数。")]
-        [SerializeField] private int maxAliveCount = 3;
+        [SerializeField] private int _maxAliveCount = 3;
 
         [Header("開始設定")]
         [Tooltip("ON なら、プレイ中（Chase / Boss）になったら自動で生成を始め、それ以外では止める。")]
-        [SerializeField] private bool autoSpawnOnPlay = true;
+        [SerializeField] private bool _shouldAutoSpawnOnPlay = true;
 
         [Tooltip("ON なら、Start のときにすぐ1体出す。")]
-        [SerializeField] private bool spawnOnStart = false;
+        [SerializeField] private bool _shouldSpawnOnStart = false;
 
         /// <summary>敵を1体生み出したときに呼ばれる。引数は生み出した敵。</summary>
         public event Action<EnemyController> OnEnemySpawned;
@@ -40,21 +40,21 @@ namespace GravityGame.Enemies
             get
             {
                 RemoveDestroyedEnemies();
-                return aliveEnemies.Count;
+                return _aliveEnemies.Count;
             }
         }
 
         /// <summary>同時に出ていられる敵の最大数。</summary>
-        public int MaxAliveCount => maxAliveCount;
+        public int MaxAliveCount => _maxAliveCount;
 
         /// <summary>定期的な生成をしている最中なら true。</summary>
         public bool IsSpawning { get; private set; }
 
-        private readonly List<EnemyController> aliveEnemies = new List<EnemyController>();
-        private float spawnTimer;
-        private int nextSpawnPointIndex;
-        private bool isSubscribed;
-        private bool hasWarnedNoPrefab;
+        private readonly List<EnemyController> _aliveEnemies = new List<EnemyController>();
+        private float _spawnTimer;
+        private int _nextSpawnPointIndex;
+        private bool _isSubscribed;
+        private bool _hasWarnedNoPrefab;
 
         private void OnEnable()
         {
@@ -66,12 +66,12 @@ namespace GravityGame.Enemies
             // OnEnable の時点で InGameManager がまだ準備できていなかった場合に備えて、もう一度試す
             TrySubscribe();
 
-            if (autoSpawnOnPlay && IsPlaying())
+            if (_shouldAutoSpawnOnPlay && IsPlaying())
             {
                 StartSpawning();
             }
 
-            if (spawnOnStart)
+            if (_shouldSpawnOnStart)
             {
                 SpawnOne();
             }
@@ -79,24 +79,24 @@ namespace GravityGame.Enemies
 
         private void OnDisable()
         {
-            if (isSubscribed && InGameManager.Instance != null)
+            if (_isSubscribed && InGameManager.Instance != null)
             {
                 InGameManager.Instance.OnStateChanged -= HandleStateChanged;
             }
-            isSubscribed = false;
+            _isSubscribed = false;
         }
 
         private void OnDestroy()
         {
             // 生み出した敵のイベント購読を解除する
-            foreach (EnemyController enemy in aliveEnemies)
+            foreach (EnemyController enemy in _aliveEnemies)
             {
                 if (enemy != null)
                 {
                     enemy.OnDefeated -= HandleEnemyDefeated;
                 }
             }
-            aliveEnemies.Clear();
+            _aliveEnemies.Clear();
         }
 
         private void Update()
@@ -106,10 +106,10 @@ namespace GravityGame.Enemies
                 return;
             }
 
-            spawnTimer += Time.deltaTime;
-            if (spawnTimer >= spawnInterval)
+            _spawnTimer += Time.deltaTime;
+            if (_spawnTimer >= _spawnInterval)
             {
-                spawnTimer = 0f;
+                _spawnTimer = 0f;
                 SpawnOne();
             }
         }
@@ -124,23 +124,23 @@ namespace GravityGame.Enemies
         /// <returns>生み出した敵。生み出せなかったら null。</returns>
         public EnemyController SpawnOne()
         {
-            if (enemyPrefab == null)
+            if (_enemyPrefab == null)
             {
-                if (!hasWarnedNoPrefab)
+                if (!_hasWarnedNoPrefab)
                 {
-                    Debug.LogWarning($"{name}: enemyPrefab が設定されていないため、敵を出せません。");
-                    hasWarnedNoPrefab = true;
+                    Debug.LogWarning($"{name}: Enemy Prefab が設定されていないため、敵を出せません。");
+                    _hasWarnedNoPrefab = true;
                 }
                 return null;
             }
 
-            if (AliveCount >= maxAliveCount)
+            if (AliveCount >= _maxAliveCount)
             {
                 return null;
             }
 
-            EnemyController enemy = Instantiate(enemyPrefab, GetNextSpawnPosition(), Quaternion.identity);
-            aliveEnemies.Add(enemy);
+            EnemyController enemy = Instantiate(_enemyPrefab, GetNextSpawnPosition(), Quaternion.identity);
+            _aliveEnemies.Add(enemy);
             enemy.OnDefeated += HandleEnemyDefeated;
 
             OnEnemySpawned?.Invoke(enemy);
@@ -151,7 +151,7 @@ namespace GravityGame.Enemies
         public void StartSpawning()
         {
             IsSpawning = true;
-            spawnTimer = 0f;
+            _spawnTimer = 0f;
         }
 
         /// <summary>定期的な生成を止める（もう出ている敵は消さない）。</summary>
@@ -164,19 +164,19 @@ namespace GravityGame.Enemies
         // 内部処理
         // =====================================================================
 
-        /// <summary>次に敵を出す位置。spawnPoints を順番に使う。</summary>
+        /// <summary>次に敵を出す位置。_spawnPoints を順番に使う。</summary>
         private Vector3 GetNextSpawnPosition()
         {
-            if (spawnPoints == null || spawnPoints.Length == 0)
+            if (_spawnPoints == null || _spawnPoints.Length == 0)
             {
                 return transform.position;
             }
 
             // null の要素は飛ばして、使える位置を探す
-            for (int i = 0; i < spawnPoints.Length; i++)
+            for (int i = 0; i < _spawnPoints.Length; i++)
             {
-                Transform point = spawnPoints[nextSpawnPointIndex];
-                nextSpawnPointIndex = (nextSpawnPointIndex + 1) % spawnPoints.Length;
+                Transform point = _spawnPoints[_nextSpawnPointIndex];
+                _nextSpawnPointIndex = (_nextSpawnPointIndex + 1) % _spawnPoints.Length;
                 if (point != null)
                 {
                     return point.position;
@@ -190,17 +190,17 @@ namespace GravityGame.Enemies
         private void HandleEnemyDefeated(EnemyController enemy, bool wasCrushed)
         {
             enemy.OnDefeated -= HandleEnemyDefeated;
-            aliveEnemies.Remove(enemy);
+            _aliveEnemies.Remove(enemy);
         }
 
         /// <summary>イベントを通らずに消えた敵（落下で消えた等）をリストから取り除く。</summary>
         private void RemoveDestroyedEnemies()
         {
-            for (int i = aliveEnemies.Count - 1; i >= 0; i--)
+            for (int i = _aliveEnemies.Count - 1; i >= 0; i--)
             {
-                if (aliveEnemies[i] == null)
+                if (_aliveEnemies[i] == null)
                 {
-                    aliveEnemies.RemoveAt(i);
+                    _aliveEnemies.RemoveAt(i);
                 }
             }
         }
@@ -218,7 +218,7 @@ namespace GravityGame.Enemies
         /// <summary>ステートが変わったら、生成の開始・停止を切り替える。</summary>
         private void HandleStateChanged(GameState previousState, GameState nextState)
         {
-            if (!autoSpawnOnPlay)
+            if (!_shouldAutoSpawnOnPlay)
             {
                 return;
             }
@@ -239,13 +239,13 @@ namespace GravityGame.Enemies
         /// <summary>InGameManager のイベントを購読する（二重に購読しないようにフラグで管理）。</summary>
         private void TrySubscribe()
         {
-            if (isSubscribed || InGameManager.Instance == null)
+            if (_isSubscribed || InGameManager.Instance == null)
             {
                 return;
             }
 
             InGameManager.Instance.OnStateChanged += HandleStateChanged;
-            isSubscribed = true;
+            _isSubscribed = true;
         }
     }
 }

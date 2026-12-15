@@ -16,7 +16,7 @@ namespace GravityGame.Gravity
 
         [Header("設定")]
         [Tooltip("重力の調整値。未設定ならデフォルト値で動く。")]
-        [SerializeField] private GravityConfig config;
+        [SerializeField] private GravityConfig _config;
 
         /// <summary>今の重力の向き。</summary>
         public GravityDirection CurrentDirection { get; private set; } = GravityDirection.Down;
@@ -28,16 +28,16 @@ namespace GravityGame.Gravity
         public event Action<GravityDirection> OnGravityChanged;
 
         /// <summary>重力の強さ。</summary>
-        public float GravityStrength => config.gravityStrength;
+        public float GravityStrength => _config.GravityStrength;
 
         /// <summary>落下（上昇）スピードの上限。</summary>
-        public float MaxFallSpeed => config.maxFallSpeed;
+        public float MaxFallSpeed => _config.MaxFallSpeed;
 
         /// <summary>反転した瞬間に与える初速。</summary>
-        public float FlipImpulse => config.flipImpulse;
+        public float FlipImpulse => _config.FlipImpulse;
 
         /// <summary>反転のクールタイム（秒）。</summary>
-        public float FlipCooldown => config.flipCooldown;
+        public float FlipCooldown => _config.FlipCooldown;
 
         /// <summary>今の重力（加速度）。下向きなら (0, -強さ)、上向きなら (0, +強さ)。</summary>
         public Vector2 GravityVector => new Vector2(0f, (int)CurrentDirection * GravityStrength);
@@ -73,10 +73,10 @@ namespace GravityGame.Gravity
             Instance = this;
 
             // 設定忘れでも動くように、デフォルト値の設定を作っておく
-            if (config == null)
+            if (_config == null)
             {
                 Debug.LogWarning("GravityController に GravityConfig が設定されていません。デフォルト値を使います。");
-                config = ScriptableObject.CreateInstance<GravityConfig>();
+                _config = ScriptableObject.CreateInstance<GravityConfig>();
             }
         }
 
@@ -155,10 +155,10 @@ namespace GravityGame.Gravity
         /// <summary>
         /// 重力の向きを変えてイベントを発火する。
         /// </summary>
-        private void SetDirection(GravityDirection newDirection, bool startCooldown)
+        private void SetDirection(GravityDirection newDirection, bool shouldStartCooldown)
         {
             CurrentDirection = newDirection;
-            if (startCooldown)
+            if (shouldStartCooldown)
             {
                 CooldownRemaining = FlipCooldown;
             }

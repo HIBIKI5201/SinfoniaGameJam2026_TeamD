@@ -9,14 +9,14 @@ namespace GravityGame.Gimmicks
     public class GravityDebris : GravityObjectBase
     {
         [Header("寿命")]
-        [Tooltip("ON なら、GimmickConfig の debrisLifeTime 秒後に自動で消える。")]
-        [SerializeField] private bool useLifeTime = true;
+        [Tooltip("ON なら、GimmickConfig の DebrisLifeTime 秒後に自動で消える。")]
+        [SerializeField] private bool _shouldUseLifeTime = true;
 
         private void Start()
         {
-            if (useLifeTime)
+            if (_shouldUseLifeTime)
             {
-                Destroy(gameObject, Config.debrisLifeTime);
+                Destroy(gameObject, Config.DebrisLifeTime);
             }
         }
     }

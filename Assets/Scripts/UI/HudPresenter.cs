@@ -16,85 +16,97 @@ namespace GravityGame.UI
     /// </summary>
     public class HudPresenter : MonoBehaviour
     {
+        // ゲージの値の範囲（0 = 空、1 = 満タン）。Slider もこの範囲にそろえる
+        private const float GaugeEmpty = 0f;
+        private const float GaugeFull = 1f;
+
+        // 重力の向きを表示する文字
+        private const string GravityDownLabel = "GRAVITY: DOWN";
+        private const string GravityUpLabel = "GRAVITY: UP";
+
+        // 反転できる・できないマークの色の初期値（RGBA、0〜1）
+        private static readonly Color DefaultReadyColor = new Color(0.3f, 1f, 0.4f, 1f);
+        private static readonly Color DefaultNotReadyColor = new Color(0.4f, 0.4f, 0.4f, 0.6f);
+
         [Header("シーン内の参照（未設定なら自動で探す）")]
         [Tooltip("1P のプレイヤー。")]
-        [SerializeField] private PlayerController player1;
+        [SerializeField] private PlayerController _player1;
 
         [Tooltip("2P のプレイヤー。")]
-        [SerializeField] private PlayerController player2;
+        [SerializeField] private PlayerController _player2;
 
         [Tooltip("ボス。")]
-        [SerializeField] private BossController bossController;
+        [SerializeField] private BossController _bossController;
 
         [Header("1P の HP")]
         [Tooltip("1P の HP バー。")]
-        [SerializeField] private Slider player1HpSlider;
+        [SerializeField] private Slider _player1HpSlider;
 
         [Tooltip("1P の HP の文字（例：3 / 5）。")]
-        [SerializeField] private TMP_Text player1HpText;
+        [SerializeField] private TMP_Text _player1HpText;
 
         [Header("2P の HP")]
         [Tooltip("2P の HP バー。")]
-        [SerializeField] private Slider player2HpSlider;
+        [SerializeField] private Slider _player2HpSlider;
 
         [Tooltip("2P の HP の文字（例：3 / 5）。")]
-        [SerializeField] private TMP_Text player2HpText;
+        [SerializeField] private TMP_Text _player2HpText;
 
         [Header("重力")]
         [Tooltip("重力反転のクールタイムゲージ（Slider 版）。反転できるとき 1（満タン）になる。")]
-        [SerializeField] private Slider gravityCooldownSlider;
+        [SerializeField] private Slider _gravityCooldownSlider;
 
         [Tooltip("重力反転のクールタイムゲージ（Image の fillAmount 版）。反転できるとき 1（満タン）になる。")]
-        [SerializeField] private Image gravityCooldownFillImage;
+        [SerializeField] private Image _gravityCooldownFillImage;
 
         [Tooltip("今の重力の向きを表示する文字。")]
-        [SerializeField] private TMP_Text gravityDirectionText;
+        [SerializeField] private TMP_Text _gravityDirectionText;
 
         [Tooltip("1P の「上へ反転できる」マーク。色が変わる。")]
-        [SerializeField] private Image flipUpIndicator;
+        [SerializeField] private Image _flipUpIndicator;
 
         [Tooltip("2P の「下へ反転できる」マーク。色が変わる。")]
-        [SerializeField] private Image flipDownIndicator;
+        [SerializeField] private Image _flipDownIndicator;
 
         [Tooltip("1P が反転できるときだけ表示するオブジェクト（例：「↑OK」の文字）。")]
-        [SerializeField] private GameObject flipUpReadyObject;
+        [SerializeField] private GameObject _flipUpReadyObject;
 
         [Tooltip("2P が反転できるときだけ表示するオブジェクト（例：「↓OK」の文字）。")]
-        [SerializeField] private GameObject flipDownReadyObject;
+        [SerializeField] private GameObject _flipDownReadyObject;
 
         [Tooltip("反転できるときのマークの色。")]
-        [SerializeField] private Color readyColor = new Color(0.3f, 1f, 0.4f, 1f);
+        [SerializeField] private Color _readyColor = DefaultReadyColor;
 
         [Tooltip("反転できないときのマークの色。")]
-        [SerializeField] private Color notReadyColor = new Color(0.4f, 0.4f, 0.4f, 0.6f);
+        [SerializeField] private Color _notReadyColor = DefaultNotReadyColor;
 
         [Header("ボスの HP")]
         [Tooltip("ボスの HP バー全体（ボス戦中だけ表示する）。")]
-        [SerializeField] private GameObject bossHpRoot;
+        [SerializeField] private GameObject _bossHpRoot;
 
         [Tooltip("ボスの HP バー。")]
-        [SerializeField] private Slider bossHpSlider;
+        [SerializeField] private Slider _bossHpSlider;
 
         [Tooltip("ボスの HP の文字。")]
-        [SerializeField] private TMP_Text bossHpText;
+        [SerializeField] private TMP_Text _bossHpText;
 
         [Header("ボスの見失い警告")]
         [Tooltip("「ボスを見失いそう！」の警告パネル（画面外にいる間だけ表示する）。")]
-        [SerializeField] private GameObject bossLostWarningPanel;
+        [SerializeField] private GameObject _bossLostWarningPanel;
 
         [Tooltip("見失いゲージ（Slider 版）。1 で見失い。")]
-        [SerializeField] private Slider bossLostSlider;
+        [SerializeField] private Slider _bossLostSlider;
 
         [Tooltip("見失いゲージ（Image の fillAmount 版）。1 で見失い。")]
-        [SerializeField] private Image bossLostFillImage;
+        [SerializeField] private Image _bossLostFillImage;
 
         /// <summary>HUD のデータ（Model）。</summary>
         public HudModel Model { get; private set; }
 
         // 購読したときの相手を覚えておき、解除するときに同じ相手から外す
-        private InGameManager subscribedManager;
-        private bool isSubscribed;
-        private bool hasStarted;
+        private InGameManager _subscribedManager;
+        private bool _isSubscribed;
+        private bool _hasStarted;
 
         private void Awake()
         {
@@ -104,7 +116,7 @@ namespace GravityGame.UI
         private void OnEnable()
         {
             // 初回は Start で購読する（ほかのスクリプトの Awake が終わってから参照を探すため）
-            if (hasStarted)
+            if (_hasStarted)
             {
                 SubscribeAll();
                 SyncFromScene();
@@ -115,7 +127,7 @@ namespace GravityGame.UI
         {
             FindMissingReferences();
             SubscribeAll();
-            hasStarted = true;
+            _hasStarted = true;
 
             SyncFromScene();
             Model.NotifyAll(); // 値が変わっていなくても、画面を一度合わせる
@@ -143,36 +155,36 @@ namespace GravityGame.UI
         /// <summary>Inspector で未設定の参照を、シーン内から探す。</summary>
         private void FindMissingReferences()
         {
-            if (player1 == null || player2 == null)
+            if (_player1 == null || _player2 == null)
             {
                 PlayerController[] found = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
                 foreach (PlayerController player in found)
                 {
-                    if (player1 == null && player.PlayerId == PlayerId.Player1)
+                    if (_player1 == null && player.PlayerId == PlayerId.Player1)
                     {
-                        player1 = player;
+                        _player1 = player;
                     }
-                    else if (player2 == null && player.PlayerId == PlayerId.Player2)
+                    else if (_player2 == null && player.PlayerId == PlayerId.Player2)
                     {
-                        player2 = player;
+                        _player2 = player;
                     }
                 }
             }
 
-            if (bossController == null)
+            if (_bossController == null)
             {
-                bossController = FindFirstObjectByType<BossController>();
+                _bossController = FindFirstObjectByType<BossController>();
             }
         }
 
         /// <summary>すべてのイベントを購読する（二重に購読しないようにフラグで管理）。</summary>
         private void SubscribeAll()
         {
-            if (isSubscribed)
+            if (_isSubscribed)
             {
                 return;
             }
-            isSubscribed = true;
+            _isSubscribed = true;
 
             // Model → UI
             Model.OnPlayer1HpChanged += RefreshPlayer1Hp;
@@ -182,37 +194,37 @@ namespace GravityGame.UI
             Model.OnBossLostWarningChanged += RefreshBossLostWarning;
 
             // ゲーム → Model
-            if (player1 != null)
+            if (_player1 != null)
             {
-                player1.OnHpChanged += HandlePlayer1HpChanged;
+                _player1.OnHpChanged += HandlePlayer1HpChanged;
             }
-            if (player2 != null)
+            if (_player2 != null)
             {
-                player2.OnHpChanged += HandlePlayer2HpChanged;
+                _player2.OnHpChanged += HandlePlayer2HpChanged;
             }
-            if (bossController != null)
+            if (_bossController != null)
             {
-                bossController.OnHpChanged += HandleBossHpChanged;
-                bossController.OnPhaseChanged += HandleBossPhaseChanged;
-                bossController.OnLostProgressChanged += HandleBossLostProgressChanged;
-                bossController.OnLostWarningChanged += HandleBossLostWarningChanged;
+                _bossController.OnHpChanged += HandleBossHpChanged;
+                _bossController.OnPhaseChanged += HandleBossPhaseChanged;
+                _bossController.OnLostProgressChanged += HandleBossLostProgressChanged;
+                _bossController.OnLostWarningChanged += HandleBossLostWarningChanged;
             }
 
-            subscribedManager = InGameManager.Instance;
-            if (subscribedManager != null)
+            _subscribedManager = InGameManager.Instance;
+            if (_subscribedManager != null)
             {
-                subscribedManager.OnStateChanged += HandleGameStateChanged;
+                _subscribedManager.OnStateChanged += HandleGameStateChanged;
             }
         }
 
         /// <summary>すべてのイベントの購読を解除する。</summary>
         private void UnsubscribeAll()
         {
-            if (!isSubscribed)
+            if (!_isSubscribed)
             {
                 return;
             }
-            isSubscribed = false;
+            _isSubscribed = false;
 
             if (Model != null)
             {
@@ -223,44 +235,44 @@ namespace GravityGame.UI
                 Model.OnBossLostWarningChanged -= RefreshBossLostWarning;
             }
 
-            if (player1 != null)
+            if (_player1 != null)
             {
-                player1.OnHpChanged -= HandlePlayer1HpChanged;
+                _player1.OnHpChanged -= HandlePlayer1HpChanged;
             }
-            if (player2 != null)
+            if (_player2 != null)
             {
-                player2.OnHpChanged -= HandlePlayer2HpChanged;
+                _player2.OnHpChanged -= HandlePlayer2HpChanged;
             }
-            if (bossController != null)
+            if (_bossController != null)
             {
-                bossController.OnHpChanged -= HandleBossHpChanged;
-                bossController.OnPhaseChanged -= HandleBossPhaseChanged;
-                bossController.OnLostProgressChanged -= HandleBossLostProgressChanged;
-                bossController.OnLostWarningChanged -= HandleBossLostWarningChanged;
+                _bossController.OnHpChanged -= HandleBossHpChanged;
+                _bossController.OnPhaseChanged -= HandleBossPhaseChanged;
+                _bossController.OnLostProgressChanged -= HandleBossLostProgressChanged;
+                _bossController.OnLostWarningChanged -= HandleBossLostWarningChanged;
             }
 
-            if (subscribedManager != null)
+            if (_subscribedManager != null)
             {
-                subscribedManager.OnStateChanged -= HandleGameStateChanged;
+                _subscribedManager.OnStateChanged -= HandleGameStateChanged;
             }
-            subscribedManager = null;
+            _subscribedManager = null;
         }
 
         /// <summary>今のシーンの状態を Model に読み込む。</summary>
         private void SyncFromScene()
         {
-            if (player1 != null)
+            if (_player1 != null)
             {
-                Model.SetPlayer1Hp(player1.CurrentHp, player1.MaxHp);
+                Model.SetPlayer1Hp(_player1.CurrentHp, _player1.MaxHp);
             }
-            if (player2 != null)
+            if (_player2 != null)
             {
-                Model.SetPlayer2Hp(player2.CurrentHp, player2.MaxHp);
+                Model.SetPlayer2Hp(_player2.CurrentHp, _player2.MaxHp);
             }
-            if (bossController != null)
+            if (_bossController != null)
             {
-                Model.SetBossHp(bossController.CurrentHp, bossController.MaxHp, IsBossBattle(bossController.CurrentPhase));
-                Model.SetBossLostWarning(bossController.LostProgressNormalized, bossController.IsLostWarningActive);
+                Model.SetBossHp(_bossController.CurrentHp, _bossController.MaxHp, IsBossBattle(_bossController.CurrentPhase));
+                Model.SetBossLostWarning(_bossController.LostProgressNormalized, _bossController.IsLostWarningActive);
             }
             if (InGameManager.Instance != null)
             {
@@ -289,17 +301,17 @@ namespace GravityGame.UI
 
         private void HandleBossPhaseChanged(BossPhase previousPhase, BossPhase nextPhase)
         {
-            Model.SetBossHp(bossController.CurrentHp, bossController.MaxHp, IsBossBattle(nextPhase));
+            Model.SetBossHp(_bossController.CurrentHp, _bossController.MaxHp, IsBossBattle(nextPhase));
         }
 
         private void HandleBossLostProgressChanged(float progress)
         {
-            Model.SetBossLostWarning(progress, bossController.IsLostWarningActive);
+            Model.SetBossLostWarning(progress, _bossController.IsLostWarningActive);
         }
 
         private void HandleBossLostWarningChanged(bool isWarning)
         {
-            Model.SetBossLostWarning(bossController.LostProgressNormalized, isWarning);
+            Model.SetBossLostWarning(_bossController.LostProgressNormalized, isWarning);
         }
 
         private void HandleGameStateChanged(GameState previousState, GameState nextState)
@@ -319,54 +331,54 @@ namespace GravityGame.UI
 
         private void RefreshPlayer1Hp(int hp, int maxHp)
         {
-            SetSlider(player1HpSlider, Model.Player1HpNormalized);
-            SetText(player1HpText, $"{hp} / {maxHp}");
+            SetSlider(_player1HpSlider, Model.Player1HpNormalized);
+            SetText(_player1HpText, $"{hp} / {maxHp}");
         }
 
         private void RefreshPlayer2Hp(int hp, int maxHp)
         {
-            SetSlider(player2HpSlider, Model.Player2HpNormalized);
-            SetText(player2HpText, $"{hp} / {maxHp}");
+            SetSlider(_player2HpSlider, Model.Player2HpNormalized);
+            SetText(_player2HpText, $"{hp} / {maxHp}");
         }
 
         private void RefreshGravity(GravityDirection direction, float cooldownNormalized, bool canFlipUp, bool canFlipDown)
         {
             // ゲージは「たまっていくほど満タンに近づく」表示にする（反転できるとき 1）
-            float charge = 1f - cooldownNormalized;
-            SetSlider(gravityCooldownSlider, charge);
-            if (gravityCooldownFillImage != null)
+            float charge = GaugeFull - cooldownNormalized;
+            SetSlider(_gravityCooldownSlider, charge);
+            if (_gravityCooldownFillImage != null)
             {
-                gravityCooldownFillImage.fillAmount = charge;
+                _gravityCooldownFillImage.fillAmount = charge;
             }
 
-            SetText(gravityDirectionText, direction == GravityDirection.Down ? "GRAVITY: DOWN" : "GRAVITY: UP");
+            SetText(_gravityDirectionText, direction == GravityDirection.Down ? GravityDownLabel : GravityUpLabel);
 
-            if (flipUpIndicator != null)
+            if (_flipUpIndicator != null)
             {
-                flipUpIndicator.color = canFlipUp ? readyColor : notReadyColor;
+                _flipUpIndicator.color = canFlipUp ? _readyColor : _notReadyColor;
             }
-            if (flipDownIndicator != null)
+            if (_flipDownIndicator != null)
             {
-                flipDownIndicator.color = canFlipDown ? readyColor : notReadyColor;
+                _flipDownIndicator.color = canFlipDown ? _readyColor : _notReadyColor;
             }
-            SetActive(flipUpReadyObject, canFlipUp);
-            SetActive(flipDownReadyObject, canFlipDown);
+            SetActive(_flipUpReadyObject, canFlipUp);
+            SetActive(_flipDownReadyObject, canFlipDown);
         }
 
         private void RefreshBossHp(int hp, int maxHp, bool isVisible)
         {
-            SetActive(bossHpRoot, isVisible);
-            SetSlider(bossHpSlider, Model.BossHpNormalized);
-            SetText(bossHpText, $"{hp} / {maxHp}");
+            SetActive(_bossHpRoot, isVisible);
+            SetSlider(_bossHpSlider, Model.BossHpNormalized);
+            SetText(_bossHpText, $"{hp} / {maxHp}");
         }
 
         private void RefreshBossLostWarning(float progress, bool isWarning)
         {
-            SetActive(bossLostWarningPanel, isWarning);
-            SetSlider(bossLostSlider, progress);
-            if (bossLostFillImage != null)
+            SetActive(_bossLostWarningPanel, isWarning);
+            SetSlider(_bossLostSlider, progress);
+            if (_bossLostFillImage != null)
             {
-                bossLostFillImage.fillAmount = progress;
+                _bossLostFillImage.fillAmount = progress;
             }
         }
 
@@ -380,8 +392,8 @@ namespace GravityGame.UI
             {
                 return;
             }
-            slider.minValue = 0f;
-            slider.maxValue = 1f;
+            slider.minValue = GaugeEmpty;
+            slider.maxValue = GaugeFull;
             slider.value = normalized;
         }
 
@@ -393,11 +405,11 @@ namespace GravityGame.UI
             }
         }
 
-        private static void SetActive(GameObject target, bool active)
+        private static void SetActive(GameObject target, bool isActive)
         {
-            if (target != null && target.activeSelf != active)
+            if (target != null && target.activeSelf != isActive)
             {
-                target.SetActive(active);
+                target.SetActive(isActive);
             }
         }
     }

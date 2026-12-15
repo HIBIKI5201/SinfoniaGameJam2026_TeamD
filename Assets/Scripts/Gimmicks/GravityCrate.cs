@@ -10,6 +10,9 @@ namespace GravityGame.Gimmicks
     /// </summary>
     public class GravityCrate : GravityObjectBase
     {
+        // 1回の落下でこの数以上まとめて潰したら「まとめ潰し」とする
+        private const int MultiCrushMinCount = 2;
+
         /// <summary>まとめて2体以上潰したときに呼ばれる。引数はその落下で潰した数。</summary>
         public event Action<int> OnMultiCrush;
 
@@ -27,7 +30,7 @@ namespace GravityGame.Gimmicks
             CurrentFallCrushCount++;
 
             // 2体目以降を潰すたびに発火する（2, 3, 4 ...）
-            if (CurrentFallCrushCount >= 2)
+            if (CurrentFallCrushCount >= MultiCrushMinCount)
             {
                 OnMultiCrush?.Invoke(CurrentFallCrushCount);
             }

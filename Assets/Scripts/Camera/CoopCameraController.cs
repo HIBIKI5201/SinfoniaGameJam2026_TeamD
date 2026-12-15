@@ -12,104 +12,132 @@ namespace GravityGame.CameraControl
     /// </summary>
     public class CoopCameraController : MonoBehaviour
     {
+        // AddTarget で重み・半径を省略したときの値
+        private const float DefaultTargetWeight = 1f;
+        private const float DefaultTargetRadius = 1f;
+
+        // LockToArea で指定できる一番小さいズーム（0 以下だと画面が壊れるのを防ぐ）
+        private const float MinLockedOrthoSize = 0.1f;
+
+        // カメラが無くて画面の縦横比が分からないときに使う比率（よくある 16:9 の画面）
+        private const float DefaultAspect = 16f / 9f;
+
+        // ビューポート座標で画面の右端・上端を表す値（左端・下端は 0、右端・上端は 1）
+        private const float ViewportMax = 1f;
+
+        // FindExtraTargetIndex で見つからなかったときに返す値
+        private const int NotFoundIndex = -1;
+
         [Header("Cinemachine（任意）")]
         [Tooltip("プレイヤーをまとめて追いかける TargetGroup。未設定なら使わない。")]
-        [SerializeField] private CinemachineTargetGroup targetGroup;
+        [SerializeField] private CinemachineTargetGroup _targetGroup;
 
         [Tooltip("ズームを変える CinemachineCamera。未設定なら下の Camera を直接動かす。")]
-        [SerializeField] private CinemachineCamera cinemachineCamera;
+        [SerializeField] private CinemachineCamera _cinemachineCamera;
 
         [Header("通常カメラ（任意）")]
         [Tooltip("Cinemachine を使わないときに動かすカメラ。未設定なら Camera.main を使う。")]
-        [SerializeField] private Camera fallbackCamera;
+        [SerializeField] private Camera _fallbackCamera;
 
         [Header("プレイヤー")]
         [Tooltip("映すプレイヤー。空ならシーン内の PlayerController を自動で探す。")]
-        [SerializeField] private List<PlayerController> players = new List<PlayerController>();
+        [SerializeField] private List<PlayerController> _players = new List<PlayerController>();
 
         [Tooltip("TargetGroup に入れるときのプレイヤーの重み。")]
-        [SerializeField] private float playerWeight = 1f;
+        [SerializeField] private float _playerWeight = 1f;
 
         [Tooltip("TargetGroup に入れるときのプレイヤーの半径。")]
-        [SerializeField] private float playerRadius = 1f;
+        [SerializeField] private float _playerRadius = 1f;
 
         [Header("ズーム")]
         [Tooltip("ターゲットの左右に空ける余白（ワールド単位）。")]
-        [SerializeField] private float paddingX = 3f;
+        [SerializeField] private float _paddingX = 3f;
 
         [Tooltip("ターゲットの上下に空ける余白（ワールド単位）。")]
-        [SerializeField] private float paddingY = 2f;
+        [SerializeField] private float _paddingY = 2f;
 
         [Tooltip("一番ズームインしたときの OrthographicSize。")]
-        [SerializeField] private float minOrthoSize = 5f;
+        [SerializeField] private float _minOrthoSize = 5f;
 
         [Tooltip("一番ズームアウトしたときの OrthographicSize。")]
-        [SerializeField] private float maxOrthoSize = 12f;
+        [SerializeField] private float _maxOrthoSize = 12f;
 
         [Tooltip("ズームが目標に追いつくまでのおおよその秒数。小さいほど素早い。")]
-        [SerializeField] private float zoomSmoothTime = 0.4f;
+        [SerializeField] private float _zoomSmoothTime = 0.4f;
 
         [Header("通常カメラの追従")]
         [Tooltip("通常カメラの位置が目標に追いつくまでのおおよその秒数。")]
-        [SerializeField] private float followSmoothTime = 0.25f;
+        [SerializeField] private float _followSmoothTime = 0.25f;
 
         /// <summary>
         /// プレイヤー以外に追加で映すターゲット（ボスなど）。
         /// </summary>
         private class ExtraTarget
         {
-            public Transform target;
-            public float weight;
-            public float radius;
+            public ExtraTarget(Transform target, float weight, float radius)
+            {
+                Target = target;
+                Weight = weight;
+                Radius = radius;
+            }
+
+            /// <summary>映したいもの。</summary>
+            public Transform Target { get; }
+
+            /// <summary>TargetGroup での重み。</summary>
+            public float Weight { get; }
+
+            /// <summary>ターゲットの半径（この分だけ余白が増える）。</summary>
+            public float Radius { get; }
         }
 
-        private readonly List<ExtraTarget> extraTargets = new List<ExtraTarget>();
+        private readonly List<ExtraTarget> _extraTargets = new List<ExtraTarget>();
 
-        private float currentOrthoSize;   // 今のズーム
-        private float zoomVelocity;       // SmoothDamp 用
-        private Vector3 followVelocity;   // SmoothDamp 用
+        private float _currentOrthoSize; // 今のズーム
+        private float _zoomVelocity;     // SmoothDamp 用
+        private Vector3 _followVelocity; // SmoothDamp 用
 
         // エリア固定（ボス部屋など）
-        private bool isAreaLocked;
-        private Vector2 lockedCenter;
-        private float lockedOrthoSize;
-        private Transform lockAnchor;           // 固定中に CinemachineCamera が追いかける目印
-        private Transform followBeforeLock;     // 固定前に CinemachineCamera が追いかけていたもの
+        private bool _isAreaLocked;
+        private Vector2 _lockedCenter;
+        private float _lockedOrthoSize;
+        private Transform _lockAnchor;       // 固定中に CinemachineCamera が追いかける目印
+        private Transform _followBeforeLock; // 固定前に CinemachineCamera が追いかけていたもの
 
         /// <summary>エリア固定中なら true。</summary>
-        public bool IsAreaLocked => isAreaLocked;
+        public bool IsAreaLocked => _isAreaLocked;
 
         /// <summary>今のズーム（OrthographicSize）。</summary>
-        public float CurrentOrthoSize => currentOrthoSize;
+        public float CurrentOrthoSize => _currentOrthoSize;
 
         private void Start()
         {
             // プレイヤーが未設定なら、シーン内から探す
-            if (players.Count == 0)
+            if (_players.Count == 0)
             {
                 PlayerController[] found = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
-                players.AddRange(found);
+                _players.AddRange(found);
             }
 
-            if (fallbackCamera == null)
+            if (_fallbackCamera == null)
             {
-                fallbackCamera = Camera.main;
+                _fallbackCamera = Camera.main;
             }
 
-            if (cinemachineCamera == null && fallbackCamera == null)
+            if (_cinemachineCamera == null && _fallbackCamera == null)
             {
                 Debug.LogWarning($"{name}: 動かすカメラが見つかりません（CinemachineCamera も Camera.main もありません）。");
             }
 
             // 今のカメラのズームから始める
-            currentOrthoSize = minOrthoSize;
-            if (cinemachineCamera != null)
+            _currentOrthoSize = _minOrthoSize;
+            if (_cinemachineCamera != null)
             {
-                currentOrthoSize = cinemachineCamera.Lens.OrthographicSize;
+                _currentOrthoSize = _cinemachineCamera.Lens.OrthographicSize;
             }
-            else if (fallbackCamera != null)
+            else if (_fallbackCamera != null)
             {
-                currentOrthoSize = fallbackCamera.orthographicSize;
+                _currentOrthoSize = _fallbackCamera.orthographicSize;
             }
         }
 
@@ -121,10 +149,10 @@ namespace GravityGame.CameraControl
             // 目標の中心とズームを決める
             Vector2 targetCenter;
             float targetOrthoSize;
-            if (isAreaLocked)
+            if (_isAreaLocked)
             {
-                targetCenter = lockedCenter;
-                targetOrthoSize = lockedOrthoSize;
+                targetCenter = _lockedCenter;
+                targetOrthoSize = _lockedOrthoSize;
             }
             else if (!TryCalculateFraming(out targetCenter, out targetOrthoSize))
             {
@@ -133,20 +161,20 @@ namespace GravityGame.CameraControl
             }
 
             // ズームを滑らかに近づける
-            currentOrthoSize = Mathf.SmoothDamp(currentOrthoSize, targetOrthoSize, ref zoomVelocity, zoomSmoothTime);
+            _currentOrthoSize = Mathf.SmoothDamp(_currentOrthoSize, targetOrthoSize, ref _zoomVelocity, _zoomSmoothTime);
 
-            if (cinemachineCamera != null)
+            if (_cinemachineCamera != null)
             {
                 // 位置は Cinemachine に任せて、ズームだけ変える
-                cinemachineCamera.Lens.OrthographicSize = currentOrthoSize;
+                _cinemachineCamera.Lens.OrthographicSize = _currentOrthoSize;
             }
-            else if (fallbackCamera != null)
+            else if (_fallbackCamera != null)
             {
                 // 通常カメラは位置もズームも自分で動かす（Z はそのまま）
-                Vector3 current = fallbackCamera.transform.position;
+                Vector3 current = _fallbackCamera.transform.position;
                 Vector3 goal = new Vector3(targetCenter.x, targetCenter.y, current.z);
-                fallbackCamera.transform.position = Vector3.SmoothDamp(current, goal, ref followVelocity, followSmoothTime);
-                fallbackCamera.orthographicSize = currentOrthoSize;
+                _fallbackCamera.transform.position = Vector3.SmoothDamp(current, goal, ref _followVelocity, _followSmoothTime);
+                _fallbackCamera.orthographicSize = _currentOrthoSize;
             }
         }
 
@@ -160,27 +188,24 @@ namespace GravityGame.CameraControl
         /// <param name="target">映したいもの。</param>
         /// <param name="weight">TargetGroup での重み。</param>
         /// <param name="radius">ターゲットの半径（この分だけ余白が増える）。</param>
-        public void AddTarget(Transform target, float weight = 1f, float radius = 1f)
+        public void AddTarget(Transform target, float weight = DefaultTargetWeight, float radius = DefaultTargetRadius)
         {
             if (target == null)
             {
                 Debug.LogWarning($"{name}: AddTarget に null が渡されました。");
                 return;
             }
-            if (FindExtraTargetIndex(target) >= 0)
+            if (FindExtraTargetIndex(target) != NotFoundIndex)
             {
                 return; // もう追加済み
             }
 
-            ExtraTarget extra = new ExtraTarget();
-            extra.target = target;
-            extra.weight = weight;
-            extra.radius = radius;
-            extraTargets.Add(extra);
+            ExtraTarget extra = new ExtraTarget(target, weight, radius);
+            _extraTargets.Add(extra);
 
-            if (targetGroup != null && targetGroup.FindMember(target) < 0)
+            if (_targetGroup != null && _targetGroup.FindMember(target) < 0)
             {
-                targetGroup.AddMember(target, weight, radius);
+                _targetGroup.AddMember(target, weight, radius);
             }
         }
 
@@ -195,14 +220,14 @@ namespace GravityGame.CameraControl
             }
 
             int index = FindExtraTargetIndex(target);
-            if (index >= 0)
+            if (index != NotFoundIndex)
             {
-                extraTargets.RemoveAt(index);
+                _extraTargets.RemoveAt(index);
             }
 
-            if (targetGroup != null && targetGroup.FindMember(target) >= 0)
+            if (_targetGroup != null && _targetGroup.FindMember(target) >= 0)
             {
-                targetGroup.RemoveMember(target);
+                _targetGroup.RemoveMember(target);
             }
         }
 
@@ -213,26 +238,26 @@ namespace GravityGame.CameraControl
         /// <param name="orthoSize">固定するズーム（OrthographicSize）。</param>
         public void LockToArea(Vector2 center, float orthoSize)
         {
-            lockedCenter = center;
-            lockedOrthoSize = Mathf.Max(0.1f, orthoSize);
+            _lockedCenter = center;
+            _lockedOrthoSize = Mathf.Max(MinLockedOrthoSize, orthoSize);
 
-            if (cinemachineCamera != null)
+            if (_cinemachineCamera != null)
             {
                 // CinemachineCamera には、固定位置に置いた目印を追いかけさせる
-                if (lockAnchor == null)
+                if (_lockAnchor == null)
                 {
-                    lockAnchor = new GameObject("CameraLockAnchor").transform;
+                    _lockAnchor = new GameObject("CameraLockAnchor").transform;
                 }
-                lockAnchor.position = new Vector3(center.x, center.y, 0f);
+                _lockAnchor.position = new Vector3(center.x, center.y, 0f);
 
-                if (!isAreaLocked)
+                if (!_isAreaLocked)
                 {
-                    followBeforeLock = cinemachineCamera.Follow;
+                    _followBeforeLock = _cinemachineCamera.Follow;
                 }
-                cinemachineCamera.Follow = lockAnchor;
+                _cinemachineCamera.Follow = _lockAnchor;
             }
 
-            isAreaLocked = true;
+            _isAreaLocked = true;
         }
 
         /// <summary>
@@ -240,18 +265,18 @@ namespace GravityGame.CameraControl
         /// </summary>
         public void UnlockArea()
         {
-            if (!isAreaLocked)
+            if (!_isAreaLocked)
             {
                 return;
             }
 
-            isAreaLocked = false;
+            _isAreaLocked = false;
 
-            if (cinemachineCamera != null)
+            if (_cinemachineCamera != null)
             {
-                cinemachineCamera.Follow = followBeforeLock;
+                _cinemachineCamera.Follow = _followBeforeLock;
             }
-            followBeforeLock = null;
+            _followBeforeLock = null;
         }
 
         /// <summary>
@@ -262,21 +287,21 @@ namespace GravityGame.CameraControl
         /// <returns>映っていれば true。カメラが無ければ false。</returns>
         public bool IsWorldPointVisible(Vector3 worldPoint, float viewportMargin = 0f)
         {
-            Camera cam = GetOutputCamera();
-            if (cam == null)
+            Camera outputCamera = GetOutputCamera();
+            if (outputCamera == null)
             {
                 return false;
             }
 
-            Vector3 viewport = cam.WorldToViewportPoint(worldPoint);
+            Vector3 viewport = outputCamera.WorldToViewportPoint(worldPoint);
             if (viewport.z < 0f)
             {
-                return false; // カメラの後ろ
+                return false; // z が負ならカメラの後ろ
             }
 
-            bool insideX = viewport.x >= viewportMargin && viewport.x <= 1f - viewportMargin;
-            bool insideY = viewport.y >= viewportMargin && viewport.y <= 1f - viewportMargin;
-            return insideX && insideY;
+            bool isInsideX = viewport.x >= viewportMargin && viewport.x <= ViewportMax - viewportMargin;
+            bool isInsideY = viewport.y >= viewportMargin && viewport.y <= ViewportMax - viewportMargin;
+            return isInsideX && isInsideY;
         }
 
         // =====================================================================
@@ -289,26 +314,26 @@ namespace GravityGame.CameraControl
         /// </summary>
         private void SyncPlayersToTargetGroup()
         {
-            if (targetGroup == null)
+            if (_targetGroup == null)
             {
                 return;
             }
 
-            foreach (PlayerController player in players)
+            foreach (PlayerController player in _players)
             {
                 if (player == null)
                 {
                     continue;
                 }
 
-                bool isInGroup = targetGroup.FindMember(player.transform) >= 0;
+                bool isInGroup = _targetGroup.FindMember(player.transform) >= 0;
                 if (player.IsAlive && !isInGroup)
                 {
-                    targetGroup.AddMember(player.transform, playerWeight, playerRadius);
+                    _targetGroup.AddMember(player.transform, _playerWeight, _playerRadius);
                 }
                 else if (!player.IsAlive && isInGroup)
                 {
-                    targetGroup.RemoveMember(player.transform);
+                    _targetGroup.RemoveMember(player.transform);
                 }
             }
         }
@@ -320,26 +345,26 @@ namespace GravityGame.CameraControl
         private bool TryCalculateFraming(out Vector2 center, out float orthoSize)
         {
             center = Vector2.zero;
-            orthoSize = minOrthoSize;
+            orthoSize = _minOrthoSize;
 
             bool hasAny = false;
             Vector2 min = Vector2.zero;
             Vector2 max = Vector2.zero;
 
             // 生きているプレイヤー
-            foreach (PlayerController player in players)
+            foreach (PlayerController player in _players)
             {
                 if (player == null || !player.IsAlive)
                 {
                     continue;
                 }
-                AddPointToBounds(player.transform.position, playerRadius, ref hasAny, ref min, ref max);
+                AddPointToBounds(player.transform.position, _playerRadius, ref hasAny, ref min, ref max);
             }
 
             // 追加ターゲット
-            foreach (ExtraTarget extra in extraTargets)
+            foreach (ExtraTarget extra in _extraTargets)
             {
-                AddPointToBounds(extra.target.position, extra.radius, ref hasAny, ref min, ref max);
+                AddPointToBounds(extra.Target.position, extra.Radius, ref hasAny, ref min, ref max);
             }
 
             if (!hasAny)
@@ -347,15 +372,15 @@ namespace GravityGame.CameraControl
                 return false;
             }
 
-            center = (min + max) * 0.5f;
+            center = (min + max) * 0.5f; // 四角形の中心（最小と最大の平均）
 
             // 縦に必要な大きさと、横に必要な大きさ（画面の縦横比で縦に直す）の大きい方
-            float halfHeight = (max.y - min.y) * 0.5f + paddingY;
-            float halfWidth = (max.x - min.x) * 0.5f + paddingX;
+            float halfHeight = (max.y - min.y) * 0.5f + _paddingY; // OrthographicSize は画面の高さの半分なので、高さを半分にする
+            float halfWidth = (max.x - min.x) * 0.5f + _paddingX;  // 横も同じく半分にする
             float sizeForWidth = halfWidth / GetAspect();
             float needed = Mathf.Max(halfHeight, sizeForWidth);
 
-            orthoSize = Mathf.Clamp(needed, minOrthoSize, maxOrthoSize);
+            orthoSize = Mathf.Clamp(needed, _minOrthoSize, _maxOrthoSize);
             return true;
         }
 
@@ -382,20 +407,20 @@ namespace GravityGame.CameraControl
         /// <summary>画面の横幅 ÷ 縦幅。カメラが無ければ 16:9 とする。</summary>
         private float GetAspect()
         {
-            Camera cam = GetOutputCamera();
-            if (cam != null && cam.aspect > 0f)
+            Camera outputCamera = GetOutputCamera();
+            if (outputCamera != null && outputCamera.aspect > 0f)
             {
-                return cam.aspect;
+                return outputCamera.aspect;
             }
-            return 16f / 9f;
+            return DefaultAspect;
         }
 
         /// <summary>実際に画面を描いているカメラ（未設定なら Camera.main）。</summary>
         private Camera GetOutputCamera()
         {
-            if (fallbackCamera != null)
+            if (_fallbackCamera != null)
             {
-                return fallbackCamera;
+                return _fallbackCamera;
             }
             return Camera.main;
         }
@@ -403,11 +428,11 @@ namespace GravityGame.CameraControl
         /// <summary>追加ターゲットのリストから、消えてしまったものを取り除く。</summary>
         private void RemoveDestroyedExtraTargets()
         {
-            for (int i = extraTargets.Count - 1; i >= 0; i--)
+            for (int i = _extraTargets.Count - 1; i >= 0; i--)
             {
-                if (extraTargets[i].target == null)
+                if (_extraTargets[i].Target == null)
                 {
-                    extraTargets.RemoveAt(i);
+                    _extraTargets.RemoveAt(i);
                 }
             }
         }
@@ -415,21 +440,21 @@ namespace GravityGame.CameraControl
         /// <summary>追加ターゲットのリストの中で、target が何番目か。無ければ -1。</summary>
         private int FindExtraTargetIndex(Transform target)
         {
-            for (int i = 0; i < extraTargets.Count; i++)
+            for (int i = 0; i < _extraTargets.Count; i++)
             {
-                if (extraTargets[i].target == target)
+                if (_extraTargets[i].Target == target)
                 {
                     return i;
                 }
             }
-            return -1;
+            return NotFoundIndex;
         }
 
         private void OnDestroy()
         {
-            if (lockAnchor != null)
+            if (_lockAnchor != null)
             {
-                Destroy(lockAnchor.gameObject);
+                Destroy(_lockAnchor.gameObject);
             }
         }
     }

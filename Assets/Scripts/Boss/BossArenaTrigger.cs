@@ -13,11 +13,11 @@ namespace GravityGame.Boss
     {
         [Header("参照")]
         [Tooltip("ボス戦を始めるボス。未設定ならシーン内から自動で探す。")]
-        [SerializeField] private BossController bossController;
+        [SerializeField] private BossController _bossController;
 
         [Header("条件")]
         [Tooltip("ON なら、生きているプレイヤー全員が入ったときに始める。OFF なら誰か1人が入ったら始める。")]
-        [SerializeField] private bool requireBothPlayers = false;
+        [SerializeField] private bool _shouldRequireBothPlayers = false;
 
         /// <summary>プレイヤーがボス部屋に入ってボス戦が始まったときに呼ばれる（一度だけ）。</summary>
         public event Action OnArenaEntered;
@@ -25,27 +25,27 @@ namespace GravityGame.Boss
         /// <summary>もうボス戦を始めたなら true。</summary>
         public bool HasTriggered { get; private set; }
 
-        private Collider2D areaCollider;
-        private PlayerController[] players;
+        private Collider2D _areaCollider;
+        private PlayerController[] _players;
 
         private void Awake()
         {
-            areaCollider = GetComponent<Collider2D>();
-            areaCollider.isTrigger = true;
+            _areaCollider = GetComponent<Collider2D>();
+            _areaCollider.isTrigger = true;
         }
 
         private void Start()
         {
-            if (bossController == null)
+            if (_bossController == null)
             {
-                bossController = FindFirstObjectByType<BossController>();
-                if (bossController == null)
+                _bossController = FindFirstObjectByType<BossController>();
+                if (_bossController == null)
                 {
                     Debug.LogWarning($"{name}: BossController が見つかりません。ボス戦を始められません。");
                 }
             }
 
-            players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
+            _players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
         }
 
         private void OnTriggerEnter2D(Collider2D other)
@@ -73,16 +73,16 @@ namespace GravityGame.Boss
                 return;
             }
 
-            if (requireBothPlayers && !AreAllAlivePlayersInside())
+            if (_shouldRequireBothPlayers && !AreAllAlivePlayersInside())
             {
                 return;
             }
 
             HasTriggered = true;
 
-            if (bossController != null)
+            if (_bossController != null)
             {
-                bossController.EnterBattlePhase();
+                _bossController.EnterBattlePhase();
             }
             OnArenaEntered?.Invoke();
         }
@@ -90,18 +90,18 @@ namespace GravityGame.Boss
         /// <summary>生きているプレイヤー全員がこのエリアの中にいるなら true。</summary>
         private bool AreAllAlivePlayersInside()
         {
-            if (players == null || players.Length == 0)
+            if (_players == null || _players.Length == 0)
             {
-                players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
+                _players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
             }
 
-            foreach (PlayerController player in players)
+            foreach (PlayerController player in _players)
             {
                 if (player == null || !player.IsAlive)
                 {
                     continue; // 倒れているプレイヤーは待たない
                 }
-                if (!areaCollider.OverlapPoint(player.transform.position))
+                if (!_areaCollider.OverlapPoint(player.transform.position))
                 {
                     return false;
                 }

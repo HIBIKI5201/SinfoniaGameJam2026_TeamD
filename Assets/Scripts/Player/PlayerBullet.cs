@@ -10,39 +10,43 @@ namespace GravityGame.Player
     [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D))]
     public class PlayerBullet : MonoBehaviour
     {
+        // Unity の「Default」レイヤーの番号
         private const int DefaultLayer = 0;
+
+        // Initialize が呼ばれる前に当たったときのダメージ
+        private const int DefaultDamage = 1;
 
         [Header("寿命")]
         [Tooltip("この秒数が過ぎたら自動で消える。")]
-        [SerializeField] private float lifeTime = 3.0f;
+        [SerializeField] private float _lifeTime = 3.0f;
 
         [Header("当たり判定")]
         [Tooltip("当たったら弾が消える地形のレイヤー。")]
-        [SerializeField] private LayerMask groundLayers;
+        [SerializeField] private LayerMask _groundLayers;
 
         [Tooltip("溜め弾のとき、敵を貫通するか。")]
-        [SerializeField] private bool pierceOnCharge = false;
+        [SerializeField] private bool _canPierceOnCharge = false;
 
-        private Rigidbody2D rb;
-        private GameObject owner;
-        private int damage = 1;
-        private bool isCharged;
+        private Rigidbody2D _rigidbody;
+        private GameObject _owner;
+        private int _damage = DefaultDamage;
+        private bool _isCharged;
 
         /// <summary>溜め弾なら true。</summary>
-        public bool IsCharged => isCharged;
+        public bool IsCharged => _isCharged;
 
         private void Awake()
         {
-            rb = GetComponent<Rigidbody2D>();
-            rb.gravityScale = 0f; // 弾は重力の影響を受けない
-            rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; // 速い弾のすり抜け防止
+            _rigidbody = GetComponent<Rigidbody2D>();
+            _rigidbody.gravityScale = 0f; // 弾は重力の影響を受けない
+            _rigidbody.collisionDetectionMode = CollisionDetectionMode2D.Continuous; // 速い弾のすり抜け防止
 
             GetComponent<Collider2D>().isTrigger = true;
         }
 
         private void Start()
         {
-            Destroy(gameObject, lifeTime);
+            Destroy(gameObject, _lifeTime);
         }
 
         /// <summary>
@@ -55,10 +59,10 @@ namespace GravityGame.Player
         /// <param name="owner">撃ったプレイヤー（自分には当たらない）。</param>
         public void Initialize(Vector2 direction, float speed, int damage, bool isCharged, GameObject owner)
         {
-            this.damage = damage;
-            this.isCharged = isCharged;
-            this.owner = owner;
-            rb.linearVelocity = direction.normalized * speed;
+            _damage = damage;
+            _isCharged = isCharged;
+            _owner = owner;
+            _rigidbody.linearVelocity = direction.normalized * speed;
         }
 
         private void OnTriggerEnter2D(Collider2D other)
@@ -67,10 +71,10 @@ namespace GravityGame.Player
 
             // 撃った本人と、同じプレイヤーレイヤーのものには当たらない
             // （Default レイヤーは敵や地形も使うので、同じレイヤーでも無視しない）
-            if (owner != null)
+            if (_owner != null)
             {
-                bool isOwner = other.transform.IsChildOf(owner.transform);
-                bool isSamePlayerLayer = owner.layer != DefaultLayer && otherObject.layer == owner.layer;
+                bool isOwner = other.transform.IsChildOf(_owner.transform);
+                bool isSamePlayerLayer = _owner.layer != DefaultLayer && otherObject.layer == _owner.layer;
                 if (isOwner || isSamePlayerLayer)
                 {
                     return;
@@ -87,11 +91,11 @@ namespace GravityGame.Player
             IDamageable target = other.GetComponentInParent<IDamageable>();
             if (target != null && target.IsAlive)
             {
-                target.TakeDamage(damage);
+                target.TakeDamage(_damage);
 
                 // 溜め弾で貫通がオンなら、消えずに飛び続ける
-                bool pierce = isCharged && pierceOnCharge;
-                if (!pierce)
+                bool canPierce = _isCharged && _canPierceOnCharge;
+                if (!canPierce)
                 {
                     Destroy(gameObject);
                 }
@@ -99,7 +103,7 @@ namespace GravityGame.Player
             }
 
             // 地形に当たったら消える
-            if (IsInLayerMask(otherObject.layer, groundLayers))
+            if (IsInLayerMask(otherObject.layer, _groundLayers))
             {
                 Destroy(gameObject);
             }
@@ -108,6 +112,7 @@ namespace GravityGame.Player
         /// <summary>レイヤーがレイヤーマスクに含まれているか調べる。</summary>
         private static bool IsInLayerMask(int layer, LayerMask mask)
         {
+            // 1 << layer で「そのレイヤーだけ 1 のビット」を作り、マスクと重なるか調べる
             return (mask.value & (1 << layer)) != 0;
         }
     }
