@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dbf75ed9f0da81d4097e7025c185f094, type: 3}
+  m_Name: MockPlayerConfig
+  m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Data.PlayerConfig
+  moveSpeed: 7
+  airControlRate: 0.85
+  jumpForce: 9.5
+  groundCheckDistance: 0.15
+  maxHp: 5
+  invincibleDuration: 1
+  normalFireInterval: 0.25
+  normalBulletSpeed: 16
+  normalDamage: 1
+  chargeRequiredTime: 0.8
+  chargeBulletSpeed: 20
+  chargeDamage: 4
+  chargeBulletScale: 1.8
