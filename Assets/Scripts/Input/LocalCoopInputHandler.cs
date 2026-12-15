@@ -17,95 +17,101 @@ namespace GravityGame.Input
     [DefaultExecutionOrder(-100)]
     public class LocalCoopInputHandler : MonoBehaviour
     {
+        // 左右入力の最大値（キーを押したときは右 = +1、左 = -1 として扱う）
+        private const float MaxMoveInput = 1f;
+
+        // 右トリガーをこれ以上押し込んだら「射撃ボタンを押している」とみなす（0〜1）
+        private const float TriggerPressThreshold = 0.5f;
+
         [Header("プレイヤー")]
         [Tooltip("どちらのプレイヤーの入力を読むか。")]
-        [SerializeField] private PlayerId playerId = PlayerId.Player1;
+        [SerializeField] private PlayerId _playerId = PlayerId.Player1;
 
         [Header("使う入力デバイス")]
         [Tooltip("キーボードを使うか。")]
-        [SerializeField] private bool enableKeyboard = true;
+        [SerializeField] private bool _isKeyboardEnabled = true;
 
         [Tooltip("ゲームパッドを使うか。")]
-        [SerializeField] private bool enableGamepad = true;
+        [SerializeField] private bool _isGamepadEnabled = true;
 
         [Header("ゲームパッド")]
         [Tooltip("スティックをこれより小さく倒したときは無視する（0〜1）。")]
         [Range(0f, 1f)]
-        [SerializeField] private float stickDeadzone = 0.25f;
+        [SerializeField] private float _stickDeadzone = 0.25f;
 
         /// <summary>左右の移動入力（-1 〜 1）。</summary>
         public float MoveX { get; private set; }
 
         /// <summary>このフレームにジャンプボタンが押されたら true。</summary>
-        public bool JumpPressedThisFrame { get; private set; }
+        public bool WasJumpPressedThisFrame { get; private set; }
 
         /// <summary>射撃ボタンを押している間 true。</summary>
-        public bool FireHeld { get; private set; }
+        public bool IsFireHeld { get; private set; }
 
         /// <summary>このフレームに射撃ボタンが押されたら true。</summary>
-        public bool FirePressedThisFrame { get; private set; }
+        public bool WasFirePressedThisFrame { get; private set; }
 
         /// <summary>このフレームに射撃ボタンが離されたら true。</summary>
-        public bool FireReleasedThisFrame { get; private set; }
+        public bool WasFireReleasedThisFrame { get; private set; }
 
         /// <summary>このフレームに重力反転ボタンが押されたら true。</summary>
-        public bool GravityFlipPressedThisFrame { get; private set; }
+        public bool WasGravityFlipPressedThisFrame { get; private set; }
 
         /// <summary>どちらのプレイヤーの入力か。</summary>
-        public PlayerId PlayerId => playerId;
+        public PlayerId PlayerId => _playerId;
 
         /// <summary>読み取るプレイヤー番号を変更する（PlayerController とのズレ防止用）。</summary>
         public void SetPlayerId(PlayerId id)
         {
-            playerId = id;
+            _playerId = id;
         }
 
         private void Update()
         {
             float moveX = 0f;
-            bool jumpPressed = false;
-            bool fireHeld = false;
-            bool flipPressed = false;
+            bool wasJumpPressed = false;
+            bool isFireHeld = false;
+            bool wasFlipPressed = false;
 
             // ---- キーボード ----
             Keyboard keyboard = Keyboard.current;
-            if (enableKeyboard && keyboard != null)
+            if (_isKeyboardEnabled && keyboard != null)
             {
-                if (playerId == PlayerId.Player1)
+                if (_playerId == PlayerId.Player1)
                 {
-                    if (keyboard.aKey.isPressed) moveX -= 1f;
-                    if (keyboard.dKey.isPressed) moveX += 1f;
-                    jumpPressed = keyboard.wKey.wasPressedThisFrame;
-                    fireHeld = keyboard.fKey.isPressed || keyboard.leftShiftKey.isPressed;
-                    flipPressed = keyboard.qKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame;
+                    if (keyboard.aKey.isPressed) moveX -= MaxMoveInput;
+                    if (keyboard.dKey.isPressed) moveX += MaxMoveInput;
+                    wasJumpPressed = keyboard.wKey.wasPressedThisFrame;
+                    isFireHeld = keyboard.fKey.isPressed || keyboard.leftShiftKey.isPressed;
+                    wasFlipPressed = keyboard.qKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame;
                 }
                 else
                 {
-                    if (keyboard.leftArrowKey.isPressed) moveX -= 1f;
-                    if (keyboard.rightArrowKey.isPressed) moveX += 1f;
-                    jumpPressed = keyboard.upArrowKey.wasPressedThisFrame;
-                    fireHeld = keyboard.rightShiftKey.isPressed
+                    if (keyboard.leftArrowKey.isPressed) moveX -= MaxMoveInput;
+                    if (keyboard.rightArrowKey.isPressed) moveX += MaxMoveInput;
+                    wasJumpPressed = keyboard.upArrowKey.wasPressedThisFrame;
+                    isFireHeld = keyboard.rightShiftKey.isPressed
                         || keyboard.enterKey.isPressed
                         || keyboard.numpad0Key.isPressed;
-                    flipPressed = keyboard.rightCtrlKey.wasPressedThisFrame
+                    wasFlipPressed = keyboard.rightCtrlKey.wasPressedThisFrame
                         || keyboard.slashKey.wasPressedThisFrame
                         || keyboard.numpadEnterKey.wasPressedThisFrame;
                 }
             }
 
             // ---- ゲームパッド（プレイヤー番号と同じ番号のパッドを使う） ----
-            int padIndex = (int)playerId;
-            if (enableGamepad && padIndex < Gamepad.all.Count)
+            int padIndex = (int)_playerId;
+            if (_isGamepadEnabled && padIndex < Gamepad.all.Count)
             {
-                Gamepad pad = Gamepad.all[padIndex];
+                Gamepad gamepad = Gamepad.all[padIndex];
 
                 // スティックと十字キーのうち、大きく倒している方を使う
-                float stickX = pad.leftStick.x.ReadValue();
-                if (Mathf.Abs(stickX) < stickDeadzone)
+                float stickX = gamepad.leftStick.x.ReadValue();
+                if (Mathf.Abs(stickX) < _stickDeadzone)
                 {
                     stickX = 0f;
                 }
-                float dpadX = pad.dpad.x.ReadValue();
+                float dpadX = gamepad.dpad.x.ReadValue();
                 float padMoveX = Mathf.Abs(stickX) > Mathf.Abs(dpadX) ? stickX : dpadX;
 
                 // キーボードとゲームパッドのうち、大きい入力を採用する
@@ -114,25 +120,25 @@ namespace GravityGame.Input
                     moveX = padMoveX;
                 }
 
-                jumpPressed = jumpPressed || pad.buttonSouth.wasPressedThisFrame;
-                fireHeld = fireHeld || pad.buttonWest.isPressed || pad.rightTrigger.ReadValue() >= 0.5f;
-                flipPressed = flipPressed
-                    || pad.buttonNorth.wasPressedThisFrame
-                    || pad.rightShoulder.wasPressedThisFrame
-                    || pad.leftShoulder.wasPressedThisFrame;
+                wasJumpPressed = wasJumpPressed || gamepad.buttonSouth.wasPressedThisFrame;
+                isFireHeld = isFireHeld || gamepad.buttonWest.isPressed || gamepad.rightTrigger.ReadValue() >= TriggerPressThreshold;
+                wasFlipPressed = wasFlipPressed
+                    || gamepad.buttonNorth.wasPressedThisFrame
+                    || gamepad.rightShoulder.wasPressedThisFrame
+                    || gamepad.leftShoulder.wasPressedThisFrame;
             }
 
             // ---- 結果を公開プロパティに入れる ----
-            MoveX = Mathf.Clamp(moveX, -1f, 1f);
-            JumpPressedThisFrame = jumpPressed;
-            GravityFlipPressedThisFrame = flipPressed;
+            MoveX = Mathf.Clamp(moveX, -MaxMoveInput, MaxMoveInput);
+            WasJumpPressedThisFrame = wasJumpPressed;
+            WasGravityFlipPressedThisFrame = wasFlipPressed;
 
             // 射撃は「押した瞬間」「離した瞬間」を、前のフレームとの差で求める
             // （キーボードとゲームパッドを混ぜても正しく判定できる）
-            bool wasFireHeld = FireHeld;
-            FireHeld = fireHeld;
-            FirePressedThisFrame = fireHeld && !wasFireHeld;
-            FireReleasedThisFrame = !fireHeld && wasFireHeld;
+            bool wasFireHeld = IsFireHeld;
+            IsFireHeld = isFireHeld;
+            WasFirePressedThisFrame = isFireHeld && !wasFireHeld;
+            WasFireReleasedThisFrame = !isFireHeld && wasFireHeld;
         }
     }
 }

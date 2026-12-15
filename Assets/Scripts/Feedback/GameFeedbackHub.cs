@@ -18,132 +18,135 @@ namespace GravityGame.Feedback
     /// </summary>
     public class GameFeedbackHub : MonoBehaviour
     {
+        // PlaySe で音量の倍率を省略したときの値（等倍）
+        private const float DefaultVolumeScale = 1f;
+
         [Header("再生に使うもの")]
         [Tooltip("SE を鳴らす AudioSource。未設定ならこのオブジェクトから探し、無ければ自動で追加する。")]
-        [SerializeField] private AudioSource seAudioSource;
+        [SerializeField] private AudioSource _seAudioSource;
 
         [Tooltip("画面揺れを起こす CinemachineImpulseSource（CinemachineCamera 側に CinemachineImpulseListener が必要）。未設定なら揺らさない。")]
-        [SerializeField] private CinemachineImpulseSource impulseSource;
+        [SerializeField] private CinemachineImpulseSource _impulseSource;
 
         [Tooltip("SE 全体の音量。")]
         [Range(0f, 1f)]
-        [SerializeField] private float seVolume = 1f;
+        [SerializeField] private float _seVolume = 1f;
 
         [Header("SE（どれも任意）")]
         [Tooltip("重力反転したとき。")]
-        [SerializeField] private AudioClip gravityFlipSe;
+        [SerializeField] private AudioClip _gravityFlipSe;
 
         [Tooltip("通常弾を撃ったとき。")]
-        [SerializeField] private AudioClip normalShotSe;
+        [SerializeField] private AudioClip _normalShotSe;
 
         [Tooltip("溜め弾を撃ったとき。")]
-        [SerializeField] private AudioClip chargeShotSe;
+        [SerializeField] private AudioClip _chargeShotSe;
 
         [Tooltip("プレイヤーがダメージを受けたとき。")]
-        [SerializeField] private AudioClip playerDamageSe;
+        [SerializeField] private AudioClip _playerDamageSe;
 
         [Tooltip("敵を弾で倒したとき。")]
-        [SerializeField] private AudioClip enemyDefeatSe;
+        [SerializeField] private AudioClip _enemyDefeatSe;
 
         [Tooltip("箱などで押し潰したとき。")]
-        [SerializeField] private AudioClip crushSe;
+        [SerializeField] private AudioClip _crushSe;
 
         [Tooltip("1回の落下で2体以上まとめて押し潰したとき。")]
-        [SerializeField] private AudioClip multiCrushSe;
+        [SerializeField] private AudioClip _multiCrushSe;
 
         [Tooltip("崩れる壁が崩れたとき。")]
-        [SerializeField] private AudioClip wallCollapseSe;
+        [SerializeField] private AudioClip _wallCollapseSe;
 
         [Tooltip("ボスがダメージを受けたとき。")]
-        [SerializeField] private AudioClip bossDamageSe;
+        [SerializeField] private AudioClip _bossDamageSe;
 
         [Tooltip("ボスを倒したとき。")]
-        [SerializeField] private AudioClip bossDefeatSe;
+        [SerializeField] private AudioClip _bossDefeatSe;
 
         [Header("VFX（どれも任意）")]
         [Tooltip("押し潰した場所に出すエフェクト。")]
-        [SerializeField] private GameObject crushVfxPrefab;
+        [SerializeField] private GameObject _crushVfxPrefab;
 
         [Tooltip("敵を弾で倒した場所に出すエフェクト。")]
-        [SerializeField] private GameObject enemyDefeatVfxPrefab;
+        [SerializeField] private GameObject _enemyDefeatVfxPrefab;
 
         [Tooltip("壁が崩れた場所に出すエフェクト。")]
-        [SerializeField] private GameObject wallCollapseVfxPrefab;
+        [SerializeField] private GameObject _wallCollapseVfxPrefab;
 
         [Tooltip("ボスを倒した場所に出すエフェクト。")]
-        [SerializeField] private GameObject bossDefeatVfxPrefab;
+        [SerializeField] private GameObject _bossDefeatVfxPrefab;
 
         [Tooltip("エフェクトが自動で消えるまでの秒数。")]
-        [SerializeField] private float vfxLifeTime = 2.0f;
+        [SerializeField] private float _vfxLifeTime = 2.0f;
 
         [Header("画面揺れの強さ（0 で揺らさない）")]
         [Tooltip("押し潰したとき。")]
-        [SerializeField] private float crushShakeForce = 0.6f;
+        [SerializeField] private float _crushShakeForce = 0.6f;
 
         [Tooltip("まとめて押し潰したとき。")]
-        [SerializeField] private float multiCrushShakeForce = 1.2f;
+        [SerializeField] private float _multiCrushShakeForce = 1.2f;
 
         [Tooltip("プレイヤーがダメージを受けたとき。")]
-        [SerializeField] private float playerDamageShakeForce = 0.4f;
+        [SerializeField] private float _playerDamageShakeForce = 0.4f;
 
         [Tooltip("壁が崩れたとき。")]
-        [SerializeField] private float wallCollapseShakeForce = 0.5f;
+        [SerializeField] private float _wallCollapseShakeForce = 0.5f;
 
         [Tooltip("ボスがダメージを受けたとき。")]
-        [SerializeField] private float bossDamageShakeForce = 0.2f;
+        [SerializeField] private float _bossDamageShakeForce = 0.2f;
 
         [Tooltip("ボスを倒したとき。")]
-        [SerializeField] private float bossDefeatShakeForce = 2.0f;
+        [SerializeField] private float _bossDefeatShakeForce = 2.0f;
 
         [Header("ヒットストップの長さ（実時間の秒、0 で止めない）")]
         [Tooltip("押し潰したとき。")]
-        [SerializeField] private float crushHitStop = 0.06f;
+        [SerializeField] private float _crushHitStop = 0.06f;
 
         [Tooltip("まとめて押し潰したとき。")]
-        [SerializeField] private float multiCrushHitStop = 0.12f;
+        [SerializeField] private float _multiCrushHitStop = 0.12f;
 
         [Tooltip("プレイヤーがダメージを受けたとき。")]
-        [SerializeField] private float playerDamageHitStop = 0.05f;
+        [SerializeField] private float _playerDamageHitStop = 0.05f;
 
         [Tooltip("ボスを倒したとき。")]
-        [SerializeField] private float bossDefeatHitStop = 0.4f;
+        [SerializeField] private float _bossDefeatHitStop = 0.4f;
 
         [Tooltip("ヒットストップ中の時間の速さ（0 で完全停止）。")]
         [Range(0f, 1f)]
-        [SerializeField] private float hitStopTimeScale = 0.05f;
+        [SerializeField] private float _hitStopTimeScale = 0.05f;
 
         // ---- 購読中の相手（OnDisable で全部解除するために覚えておく） ----
-        private GravityController subscribedGravity;
-        private readonly List<PlayerController> subscribedPlayers = new List<PlayerController>();
-        private readonly List<GravityObjectBase> subscribedGravityObjects = new List<GravityObjectBase>();
-        private readonly List<GravityCrate> subscribedCrates = new List<GravityCrate>();
-        private readonly List<BossController> subscribedBosses = new List<BossController>();
+        private GravityController _subscribedGravity;
+        private readonly List<PlayerController> _subscribedPlayers = new List<PlayerController>();
+        private readonly List<GravityObjectBase> _subscribedGravityObjects = new List<GravityObjectBase>();
+        private readonly List<GravityCrate> _subscribedCrates = new List<GravityCrate>();
+        private readonly List<BossController> _subscribedBosses = new List<BossController>();
 
         // 壁の OnCollapsed は「どの壁か」を教えてくれないので、壁ごとに専用の処理を作って覚えておく
-        private readonly Dictionary<BreakableWall, Action> wallCollapseHandlers =
+        private readonly Dictionary<BreakableWall, Action> _wallCollapseHandlers =
             new Dictionary<BreakableWall, Action>();
 
-        private bool isSubscribed;
-        private bool hasStarted;
-        private bool hasWarnedNoImpulse;
+        private bool _isSubscribed;
+        private bool _hasStarted;
+        private bool _hasWarnedNoImpulse;
 
         private void Awake()
         {
-            if (seAudioSource == null)
+            if (_seAudioSource == null)
             {
-                seAudioSource = GetComponent<AudioSource>();
+                _seAudioSource = GetComponent<AudioSource>();
             }
-            if (seAudioSource == null)
+            if (_seAudioSource == null)
             {
-                seAudioSource = gameObject.AddComponent<AudioSource>();
-                seAudioSource.playOnAwake = false;
+                _seAudioSource = gameObject.AddComponent<AudioSource>();
+                _seAudioSource.playOnAwake = false;
             }
         }
 
         private void OnEnable()
         {
             // 初回は Start で購読する（ほかのスクリプトの Awake が終わってから探すため）
-            if (hasStarted)
+            if (_hasStarted)
             {
                 SubscribeAll();
             }
@@ -152,7 +155,7 @@ namespace GravityGame.Feedback
         private void Start()
         {
             SubscribeAll();
-            hasStarted = true;
+            _hasStarted = true;
         }
 
         private void OnDisable()
@@ -168,18 +171,18 @@ namespace GravityGame.Feedback
         /// SE を1回鳴らす。clip が null なら何もしない。
         /// </summary>
         /// <param name="clip">鳴らす音。</param>
-        /// <param name="volumeScale">音量の倍率（seVolume にかけ算する）。</param>
-        public void PlaySe(AudioClip clip, float volumeScale = 1f)
+        /// <param name="volumeScale">音量の倍率（_seVolume にかけ算する）。</param>
+        public void PlaySe(AudioClip clip, float volumeScale = DefaultVolumeScale)
         {
-            if (clip == null || seAudioSource == null)
+            if (clip == null || _seAudioSource == null)
             {
                 return;
             }
-            seAudioSource.PlayOneShot(clip, seVolume * volumeScale);
+            _seAudioSource.PlayOneShot(clip, _seVolume * volumeScale);
         }
 
         /// <summary>
-        /// エフェクトを出して、vfxLifeTime 秒後に消す。prefab が null なら何もしない。
+        /// エフェクトを出して、_vfxLifeTime 秒後に消す。prefab が null なら何もしない。
         /// </summary>
         /// <param name="prefab">出すエフェクトのプレハブ。</param>
         /// <param name="position">出す位置。</param>
@@ -192,12 +195,12 @@ namespace GravityGame.Feedback
             }
 
             GameObject vfx = Instantiate(prefab, position, Quaternion.identity);
-            Destroy(vfx, vfxLifeTime);
+            Destroy(vfx, _vfxLifeTime);
             return vfx;
         }
 
         /// <summary>
-        /// 画面を揺らす。impulseSource が未設定、または force が 0 以下なら何もしない。
+        /// 画面を揺らす。_impulseSource が未設定、または force が 0 以下なら何もしない。
         /// </summary>
         /// <param name="force">揺れの強さ。</param>
         public void TriggerShake(float force)
@@ -206,16 +209,16 @@ namespace GravityGame.Feedback
             {
                 return;
             }
-            if (impulseSource == null)
+            if (_impulseSource == null)
             {
-                if (!hasWarnedNoImpulse)
+                if (!_hasWarnedNoImpulse)
                 {
                     Debug.LogWarning($"{name}: CinemachineImpulseSource が設定されていないため、画面は揺れません。");
-                    hasWarnedNoImpulse = true;
+                    _hasWarnedNoImpulse = true;
                 }
                 return;
             }
-            impulseSource.GenerateImpulseWithForce(force);
+            _impulseSource.GenerateImpulseWithForce(force);
         }
 
         /// <summary>
@@ -234,7 +237,7 @@ namespace GravityGame.Feedback
                 GameObject managerObject = new GameObject("HitStopManager");
                 managerObject.AddComponent<HitStopManager>();
             }
-            HitStopManager.Instance.TriggerHitStop(duration, hitStopTimeScale);
+            HitStopManager.Instance.TriggerHitStop(duration, _hitStopTimeScale);
         }
 
         /// <summary>
@@ -242,28 +245,28 @@ namespace GravityGame.Feedback
         /// </summary>
         public void RegisterGravityObject(GravityObjectBase gravityObject)
         {
-            if (gravityObject == null || subscribedGravityObjects.Contains(gravityObject))
+            if (gravityObject == null || _subscribedGravityObjects.Contains(gravityObject))
             {
                 return;
             }
 
             gravityObject.OnCrushedTarget += HandleCrushedTarget;
-            subscribedGravityObjects.Add(gravityObject);
+            _subscribedGravityObjects.Add(gravityObject);
 
             GravityCrate crate = gravityObject as GravityCrate;
             if (crate != null)
             {
                 crate.OnMultiCrush += HandleMultiCrush;
-                subscribedCrates.Add(crate);
+                _subscribedCrates.Add(crate);
             }
 
             BreakableWall wall = gravityObject as BreakableWall;
-            if (wall != null && !wallCollapseHandlers.ContainsKey(wall))
+            if (wall != null && !_wallCollapseHandlers.ContainsKey(wall))
             {
                 // どの壁が崩れたか分かるように、壁ごとの処理を作る
                 Action handler = () => HandleWallCollapsed(wall);
                 wall.OnCollapsed += handler;
-                wallCollapseHandlers.Add(wall, handler);
+                _wallCollapseHandlers.Add(wall, handler);
             }
         }
 
@@ -274,17 +277,17 @@ namespace GravityGame.Feedback
         /// <summary>シーン内の対象を探して、すべてのイベントを購読する。</summary>
         private void SubscribeAll()
         {
-            if (isSubscribed)
+            if (_isSubscribed)
             {
                 return;
             }
-            isSubscribed = true;
+            _isSubscribed = true;
 
             // 重力
-            subscribedGravity = GravityController.Instance;
-            if (subscribedGravity != null)
+            _subscribedGravity = GravityController.Instance;
+            if (_subscribedGravity != null)
             {
-                subscribedGravity.OnGravityChanged += HandleGravityChanged;
+                _subscribedGravity.OnGravityChanged += HandleGravityChanged;
             }
 
             // プレイヤー
@@ -293,7 +296,7 @@ namespace GravityGame.Feedback
             {
                 player.OnShotFired += HandleShotFired;
                 player.OnHpChanged += HandlePlayerHpChanged;
-                subscribedPlayers.Add(player);
+                _subscribedPlayers.Add(player);
             }
 
             // 重力ギミック（箱・瓦礫・崩れる壁）
@@ -310,7 +313,7 @@ namespace GravityGame.Feedback
                 boss.OnDamaged += HandleBossDamaged;
                 boss.OnDefeated += HandleBossDefeated;
                 boss.OnObjectSpawned += HandleBossSpawnedObject;
-                subscribedBosses.Add(boss);
+                _subscribedBosses.Add(boss);
             }
 
             // 敵（どの敵が倒れても呼ばれる static イベント）
@@ -320,52 +323,52 @@ namespace GravityGame.Feedback
         /// <summary>すべてのイベントの購読を解除する。</summary>
         private void UnsubscribeAll()
         {
-            if (!isSubscribed)
+            if (!_isSubscribed)
             {
                 return;
             }
-            isSubscribed = false;
+            _isSubscribed = false;
 
             // ※ リストに入っているのは購読したときに見つけたオブジェクト。
             //   もう Destroy されていても、C# のイベントの解除はそのまま安全にできる。
-            if (subscribedGravity != null)
+            if (_subscribedGravity != null)
             {
-                subscribedGravity.OnGravityChanged -= HandleGravityChanged;
+                _subscribedGravity.OnGravityChanged -= HandleGravityChanged;
             }
-            subscribedGravity = null;
+            _subscribedGravity = null;
 
-            foreach (PlayerController player in subscribedPlayers)
+            foreach (PlayerController player in _subscribedPlayers)
             {
                 player.OnShotFired -= HandleShotFired;
                 player.OnHpChanged -= HandlePlayerHpChanged;
             }
-            subscribedPlayers.Clear();
+            _subscribedPlayers.Clear();
 
-            foreach (GravityObjectBase gravityObject in subscribedGravityObjects)
+            foreach (GravityObjectBase gravityObject in _subscribedGravityObjects)
             {
                 gravityObject.OnCrushedTarget -= HandleCrushedTarget;
             }
-            subscribedGravityObjects.Clear();
+            _subscribedGravityObjects.Clear();
 
-            foreach (GravityCrate crate in subscribedCrates)
+            foreach (GravityCrate crate in _subscribedCrates)
             {
                 crate.OnMultiCrush -= HandleMultiCrush;
             }
-            subscribedCrates.Clear();
+            _subscribedCrates.Clear();
 
-            foreach (KeyValuePair<BreakableWall, Action> pair in wallCollapseHandlers)
+            foreach (KeyValuePair<BreakableWall, Action> pair in _wallCollapseHandlers)
             {
                 pair.Key.OnCollapsed -= pair.Value;
             }
-            wallCollapseHandlers.Clear();
+            _wallCollapseHandlers.Clear();
 
-            foreach (BossController boss in subscribedBosses)
+            foreach (BossController boss in _subscribedBosses)
             {
                 boss.OnDamaged -= HandleBossDamaged;
                 boss.OnDefeated -= HandleBossDefeated;
                 boss.OnObjectSpawned -= HandleBossSpawnedObject;
             }
-            subscribedBosses.Clear();
+            _subscribedBosses.Clear();
 
             EnemyController.OnAnyEnemyDefeated -= HandleEnemyDefeated;
         }
@@ -376,12 +379,12 @@ namespace GravityGame.Feedback
 
         private void HandleGravityChanged(GravityDirection newDirection)
         {
-            PlaySe(gravityFlipSe);
+            PlaySe(_gravityFlipSe);
         }
 
         private void HandleShotFired(bool isCharged)
         {
-            PlaySe(isCharged ? chargeShotSe : normalShotSe);
+            PlaySe(isCharged ? _chargeShotSe : _normalShotSe);
         }
 
         /// <summary>
@@ -396,37 +399,37 @@ namespace GravityGame.Feedback
                 return;
             }
 
-            PlaySe(playerDamageSe);
-            TriggerShake(playerDamageShakeForce);
-            TriggerHitStop(playerDamageHitStop);
+            PlaySe(_playerDamageSe);
+            TriggerShake(_playerDamageShakeForce);
+            TriggerHitStop(_playerDamageHitStop);
         }
 
         private void HandleCrushedTarget(GameObject target)
         {
-            PlaySe(crushSe);
+            PlaySe(_crushSe);
             if (target != null)
             {
-                SpawnVfx(crushVfxPrefab, target.transform.position);
+                SpawnVfx(_crushVfxPrefab, target.transform.position);
             }
-            TriggerShake(crushShakeForce);
-            TriggerHitStop(crushHitStop);
+            TriggerShake(_crushShakeForce);
+            TriggerHitStop(_crushHitStop);
         }
 
         private void HandleMultiCrush(int crushCount)
         {
-            PlaySe(multiCrushSe);
-            TriggerShake(multiCrushShakeForce);
-            TriggerHitStop(multiCrushHitStop);
+            PlaySe(_multiCrushSe);
+            TriggerShake(_multiCrushShakeForce);
+            TriggerHitStop(_multiCrushHitStop);
         }
 
         private void HandleWallCollapsed(BreakableWall wall)
         {
-            PlaySe(wallCollapseSe);
+            PlaySe(_wallCollapseSe);
             if (wall != null)
             {
-                SpawnVfx(wallCollapseVfxPrefab, wall.transform.position);
+                SpawnVfx(_wallCollapseVfxPrefab, wall.transform.position);
             }
-            TriggerShake(wallCollapseShakeForce);
+            TriggerShake(_wallCollapseShakeForce);
         }
 
         /// <summary>
@@ -439,34 +442,34 @@ namespace GravityGame.Feedback
                 return;
             }
 
-            PlaySe(enemyDefeatSe);
+            PlaySe(_enemyDefeatSe);
             if (enemy != null)
             {
-                SpawnVfx(enemyDefeatVfxPrefab, enemy.transform.position);
+                SpawnVfx(_enemyDefeatVfxPrefab, enemy.transform.position);
             }
         }
 
         private void HandleBossDamaged(bool isCrush)
         {
-            PlaySe(bossDamageSe);
-            TriggerShake(bossDamageShakeForce);
+            PlaySe(_bossDamageSe);
+            TriggerShake(_bossDamageShakeForce);
         }
 
         private void HandleBossDefeated()
         {
-            PlaySe(bossDefeatSe);
+            PlaySe(_bossDefeatSe);
 
             // どのボスが倒れたか分からないので、倒れているボスの位置にエフェクトを出す
-            foreach (BossController boss in subscribedBosses)
+            foreach (BossController boss in _subscribedBosses)
             {
                 if (boss != null && !boss.IsAlive)
                 {
-                    SpawnVfx(bossDefeatVfxPrefab, boss.transform.position);
+                    SpawnVfx(_bossDefeatVfxPrefab, boss.transform.position);
                 }
             }
 
-            TriggerShake(bossDefeatShakeForce);
-            TriggerHitStop(bossDefeatHitStop);
+            TriggerShake(_bossDefeatShakeForce);
+            TriggerHitStop(_bossDefeatHitStop);
         }
 
         /// <summary>ボスが瓦礫などを出したら、その演出も鳴るように登録する。</summary>

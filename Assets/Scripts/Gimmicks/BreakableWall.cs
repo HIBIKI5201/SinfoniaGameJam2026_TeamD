@@ -14,28 +14,28 @@ namespace GravityGame.Gimmicks
         /// <summary>壁が崩れたときに呼ばれる。</summary>
         public event Action OnCollapsed;
 
-        private int currentHp;
-        private bool isCollapsed;
+        private int _currentHp;
+        private bool _isCollapsed;
 
         /// <summary>今の耐久値。</summary>
-        public int CurrentHp => currentHp;
+        public int CurrentHp => _currentHp;
 
         /// <summary>もう崩れたなら true。</summary>
-        public bool IsCollapsed => isCollapsed;
+        public bool IsCollapsed => _isCollapsed;
 
         /// <summary>まだ崩れていない（ダメージを受けられる）なら true。</summary>
-        public bool IsAlive => !isCollapsed;
+        public bool IsAlive => !_isCollapsed;
 
         protected override void Awake()
         {
             base.Awake();
 
-            currentHp = Config.breakableWallMaxHp;
+            _currentHp = Config.BreakableWallMaxHp;
 
             // 崩れるまではその場に固定する
-            gravityBody.SetGravityEnabled(false);
-            rb.bodyType = RigidbodyType2D.Kinematic;
-            rb.linearVelocity = Vector2.zero;
+            _gravityBody.SetGravityEnabled(false);
+            _rigidbody.bodyType = RigidbodyType2D.Kinematic;
+            _rigidbody.linearVelocity = Vector2.zero;
         }
 
         /// <summary>
@@ -43,21 +43,21 @@ namespace GravityGame.Gimmicks
         /// </summary>
         public void TakeDamage(int amount, Vector2 knockback = default, bool isCrush = false)
         {
-            if (isCollapsed)
+            if (_isCollapsed)
             {
                 return;
             }
 
             if (isCrush)
             {
-                currentHp = 0;
+                _currentHp = 0;
             }
             else
             {
-                currentHp -= amount;
+                _currentHp -= amount;
             }
 
-            if (currentHp <= 0)
+            if (_currentHp <= 0)
             {
                 Collapse();
             }
@@ -68,16 +68,16 @@ namespace GravityGame.Gimmicks
         /// </summary>
         public void Collapse()
         {
-            if (isCollapsed)
+            if (_isCollapsed)
             {
                 return;
             }
 
-            isCollapsed = true;
-            currentHp = 0;
+            _isCollapsed = true;
+            _currentHp = 0;
 
-            rb.bodyType = RigidbodyType2D.Dynamic;
-            gravityBody.SetGravityEnabled(true);
+            _rigidbody.bodyType = RigidbodyType2D.Dynamic;
+            _gravityBody.SetGravityEnabled(true);
 
             OnCollapsed?.Invoke();
         }
