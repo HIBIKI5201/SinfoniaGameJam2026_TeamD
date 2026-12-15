@@ -12,14 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dfbc9c553bdfa6c47a74e1fae81b87f0, type: 3}
   m_Name: AudioConfig
   m_EditorClassIdentifier: SymphonyFramework::SymphonyFramework.Config.AudioConfig
-  _audioMixer: {fileID: 24100000, guid: 2a7935a8154531f448404394300edd8c, type: 2}
-  _audioGroupSettingList:
-  - _audioGroupName: Master
-    _exposedParameterName: Master_Volume
-    _isLoop: 0
-  - _audioGroupName: BGM
-    _exposedParameterName: BGM_Volume
-    _isLoop: 1
-  - _audioGroupName: SE
-    _exposedParameterName: SE_Volume
-    _isLoop: 0
+  _audioMixer: {fileID: 0}
+  _audioGroupSettingList: []

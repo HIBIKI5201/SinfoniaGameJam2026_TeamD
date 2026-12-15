@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: SymphonyFramework.Editor::SymphonyFramework.Editor.AutoEnumGeneratorConfig
   _autoSceneListUpdate: 1
-  _autoTagsUpdate: 1
-  _autoLayersUpdate: 1
+  _autoTagsUpdate: 0
+  _autoLayersUpdate: 0
