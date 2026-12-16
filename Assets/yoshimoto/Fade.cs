@@ -5,6 +5,7 @@ public class Fade : MonoBehaviour
 {
     public static Fade Instance { get; private set; }
     [SerializeField] CanvasGroup _fadeObject;
+    [SerializeField] GameObject _fadeCanvas;
 
     void Awake()
     {
@@ -21,6 +22,7 @@ public class Fade : MonoBehaviour
 
     public void FadeIn()
     {
+        _fadeCanvas.SetActive(true);
         _fadeObject.DOFade(1f, 1f).OnComplete(() =>
         {
             // フェード終了後の処理
@@ -35,6 +37,7 @@ public class Fade : MonoBehaviour
             // フェード終了後の処理
             Debug.Log("FadeIn終了");
         });
+        _fadeCanvas.SetActive(false);
     }
 
 }
