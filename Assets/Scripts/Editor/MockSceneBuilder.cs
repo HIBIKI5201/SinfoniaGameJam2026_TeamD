@@ -15,6 +15,7 @@ using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 namespace GravityGame.Editor
@@ -47,6 +48,9 @@ namespace GravityGame.Editor
         private const string NoFrictionPath = PrefabFolder + "/MockNoFriction.physicsMaterial2D";
 
         private const string ScenePath = SceneFolder + "/MockPlayScene.unity";
+
+        // 1P・2P のキー割り当てを書いた Input Actions アセット
+        private const string InputActionsPath = "Assets/Settings/InputSystem_Actions.inputactions";
 
         // ---- Unity に入っている 2D 用の図形の画像 ----
         private const string SquareSpritePath =
@@ -96,6 +100,7 @@ namespace GravityGame.Editor
         private static Material s_auraMaterial;
         private static PhysicsMaterial2D s_noFrictionMaterial;
         private static GimmickConfig s_gimmickConfig;
+        private static InputActionAsset s_inputActions;
 
         // 設定アセットに値を入れた項目の名前（入れ忘れのチェックに使う）
         private static readonly HashSet<string> s_writtenPropertyNames = new HashSet<string>();
@@ -388,6 +393,9 @@ namespace GravityGame.Editor
                 s_noFrictionMaterial.bounciness = 0f;
                 AssetDatabase.CreateAsset(s_noFrictionMaterial, NoFrictionPath);
             }
+
+            // 1P・2P の入力に使う Input Actions アセット
+            s_inputActions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputActionsPath);
         }
 
         // =====================================================================
@@ -648,6 +656,7 @@ namespace GravityGame.Editor
             // private な [SerializeField] は SerializedObject を通して設定する
             SerializedObject inputSo = new SerializedObject(input);
             SetEnum(inputSo, "_playerId", (int)id);
+            SetObject(inputSo, "_inputActions", s_inputActions);
             inputSo.ApplyModifiedPropertiesWithoutUndo();
 
             SerializedObject playerSo = new SerializedObject(player);
