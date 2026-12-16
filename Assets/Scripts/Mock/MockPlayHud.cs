@@ -3,6 +3,7 @@ using GravityGame.Core;
 using GravityGame.Enemies;
 using GravityGame.Gimmicks;
 using GravityGame.Gravity;
+using GravityGame.Input;
 using GravityGame.Player;
 using GravityGame.UI;
 using UnityEngine;
@@ -383,12 +384,41 @@ namespace GravityGame.Mock
             // ---- 下：操作説明 ----
             Rect guideRect = new Rect(10f, height - 40f, width - 20f, 30f);
             GUI.Box(guideRect, GUIContent.none);
-            GUI.Label(guideRect,
-                "1P: A/D移動 Wジャンプ F/LShift射撃(長押し溜め) Q/E重力↑  |  " +
-                "2P: ←/→移動 ↑ジャンプ Enter/RShift射撃 /・RCtrl重力↓  |  R: リセット",
-                _centerStyle);
+            // 攻撃の共有 ON なら共通射撃キー、OFF なら 1P・2P 別々の射撃キーを案内する
+            string guideText;
+            if (IsSharedFireMode())
+            {
+                guideText = "1P: A/D移動 Space/Wジャンプ Q/E重力↑  |  " +
+                    "2P: ←/→移動 Space/↑ジャンプ /・RCtrl重力↓  |  共通射撃(長押し溜め): F/Shift/Enter  |  R: リセット";
+            }
+            else
+            {
+                guideText = "1P: A/D移動 Space/Wジャンプ F/LShift射撃 Q/E重力↑  |  " +
+                    "2P: ←/→移動 Space/↑ジャンプ Enter/RShift射撃 /・RCtrl重力↓  |  R: リセット";
+            }
+            GUI.Label(guideRect, guideText, _centerStyle);
 
             GUI.matrix = Matrix4x4.identity;
+        }
+
+        /// <summary>
+        /// 1つの共通攻撃キーで 1P と 2P が同時に射撃するモードなら true。
+        /// 1P（いなければ 2P）の LocalCoopInputHandler から読む。読めないときは初期設定と同じ true を返す。
+        /// </summary>
+        private bool IsSharedFireMode()
+        {
+            PlayerController player = _player1 != null ? _player1 : _player2;
+            if (player == null)
+            {
+                return true;
+            }
+
+            LocalCoopInputHandler input = player.GetComponent<LocalCoopInputHandler>();
+            if (input == null)
+            {
+                return true;
+            }
+            return input.IsSharedFireEnabled;
         }
 
         /// <summary>タイトル画面。</summary>
