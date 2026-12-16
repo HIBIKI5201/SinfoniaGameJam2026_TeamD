@@ -12,10 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b8a5411e1611cc54fa2c5b274c50edd5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: SymphonyFramework.Editor::SymphonyFramework.Editor.AutoEnumGeneratorConfig
-<<<<<<< HEAD
   _autoSceneListUpdate: 0
-=======
-  _autoSceneListUpdate: 1
->>>>>>> 566fec0ec7903a32510c1cbbeb36d2c62325519b
   _autoTagsUpdate: 0
   _autoLayersUpdate: 0
