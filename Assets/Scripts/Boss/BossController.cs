@@ -386,7 +386,10 @@ namespace GravityGame.Boss
                 return;
             }
             if (_shieldPrefab != null && (CurrentPhase == BossPhase.Chase || CurrentPhase == BossPhase.Battle))
-                RepelPlayers();
+            {
+                if (CurrentPhase == BossPhase.Battle || !IsInVerticalPassage(GetPosition()))
+                    RepelPlayers();
+            }
             if (_shield != null && _shield.IsBreaking) return;
             _special?.Pull();
 
@@ -551,6 +554,28 @@ namespace GravityGame.Boss
         // フェーズ2：逃走
         // =====================================================================
 
+        private const float PassageTolerance = 0.005f;
+
+        private bool IsInVerticalPassage(Vector2 current)
+        {
+            if (_chaseWaypoints == null || _hasReachedLastWaypoint) return false;
+
+            // Include the approach and exit until the shield clears the corner.
+            float clearance = IsShieldBroken ? _repelRadius : Mathf.Max(_repelRadius, _shield.Radius);
+            int last = Mathf.Min(_waypointIndex + 1, _chaseWaypoints.Length - 1);
+            for (int i = Mathf.Max(1, _waypointIndex - 1); i <= last; i++)
+            {
+                Transform from = _chaseWaypoints[i - 1];
+                Transform to = _chaseWaypoints[i];
+                if (from == null || to == null) continue;
+                Vector2 delta = to.position - from.position;
+                if (Mathf.Abs(delta.x) <= PassageTolerance && Mathf.Abs(delta.y) > PassageTolerance
+                    && Mathf.Abs(current.x - from.position.x) <= clearance + _waypointReachDistance)
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>逃走の移動。地点を順番に通る。地点が無ければ右へ進む。</summary>
         private void MoveChase()
         {
@@ -569,19 +594,20 @@ namespace GravityGame.Boss
             float depth = camera.WorldToViewportPoint(transform.position).z;
             float edge = camera.ViewportToWorldPoint(new Vector3(1f, 0.5f, depth)).x - _config.EdgeInset;
             Vector2 current = GetPosition();
-            if (current.x >= edge)
+            bool inPassage = IsInVerticalPassage(current);
+            if (!inPassage && current.x >= edge)
             {
                 _isWaitingAtEdge = lead > _config.EscapeDistance;
                 MoveTo(new Vector2(edge, current.y));
                 return;
             }
-            if (_isWaitingAtEdge && lead > _config.EscapeDistance)
+            if (!inPassage && _isWaitingAtEdge && lead > _config.EscapeDistance)
             {
                 return;
             }
 
             _isWaitingAtEdge = false;
-            float speed = _config.GetChaseSpeed(lead);
+            float speed = inPassage ? _config.ChaseMoveSpeed : _config.GetChaseSpeed(lead);
             float step = speed * Time.fixedDeltaTime;
 
             if (_chaseWaypoints == null || _chaseWaypoints.Length == 0)
@@ -600,10 +626,11 @@ namespace GravityGame.Boss
             {
                 Vector2 target = waypoint.position;
                 Vector2 next = Vector2.MoveTowards(current, target, step);
-                next.x = Mathf.Min(next.x, edge);
+                if (!inPassage) next.x = Mathf.Min(next.x, edge);
                 MoveTo(next);
 
-                if (Vector2.Distance(GetPosition(), target) > _waypointReachDistance)
+                float tolerance = inPassage ? PassageTolerance : _waypointReachDistance;
+                if (Vector2.Distance(current, target) > tolerance)
                 {
                     return; // まだ着いていない
                 }
