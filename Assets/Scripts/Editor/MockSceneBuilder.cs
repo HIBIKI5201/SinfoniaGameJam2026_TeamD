@@ -13,10 +13,14 @@ using GravityGame.Player;
 using GravityGame.UI;
 using Unity.Cinemachine;
 using UnityEditor;
+using UnityEditor.Events;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace GravityGame.Editor
 {
@@ -44,10 +48,16 @@ namespace GravityGame.Editor
         private const string EnemyPrefabPath = PrefabFolder + "/EnemyMock.prefab";
         private const string DebrisPrefabPath = PrefabFolder + "/GravityDebrisMock.prefab";
         private const string BossProjectilePrefabPath = PrefabFolder + "/BossProjectileMock.prefab";
+        private const string DestructibleMissilePrefabPath = PrefabFolder + "/DestructibleMissileMock.prefab";
+        private const string FlyingEnemyPrefabPath = PrefabFolder + "/FlyingShooterEnemyMock.prefab";
         private const string AuraMaterialPath = PrefabFolder + "/MockAuraParticle.mat";
         private const string NoFrictionPath = PrefabFolder + "/MockNoFriction.physicsMaterial2D";
 
         private const string ScenePath = SceneFolder + "/MockPlayScene.unity";
+
+        // 本番でもそのまま使える uGUI の HUD（Canvas）のプレハブ
+        private const string UiPrefabFolder = "Assets/Prefabs/UI";
+        private const string GameHudCanvasPrefabPath = UiPrefabFolder + "/GameHudCanvas.prefab";
 
         // 1P・2P のキー割り当てを書いた Input Actions アセット
         private const string InputActionsPath = "Assets/Settings/InputSystem_Actions.inputactions";
@@ -83,6 +93,13 @@ namespace GravityGame.Editor
         private static readonly Color BossEyeColor = new Color(1f, 1f, 0.6f);
         private static readonly Color BossProjectileColor = new Color(1f, 0.3f, 0.75f);
         private static readonly Color ArenaMarkerColor = new Color(1f, 0.3f, 0.8f, 0.35f);
+        // 撃ち落とせるミサイル：外側はオレンジ、中心は明るい黄色（赤紫のボス弾と見分けやすくする）
+        private static readonly Color MissileOuterColor = new Color(1f, 0.55f, 0.05f);
+        private static readonly Color MissileCoreColor = new Color(1f, 0.95f, 0.35f);
+        // 飛行敵（ドローン）：マゼンタの胴体に、オレンジのプロペラ
+        private static readonly Color DroneBodyColor = new Color(0.95f, 0.15f, 0.6f);
+        private static readonly Color DroneRotorColor = new Color(1f, 0.6f, 0.15f);
+        private static readonly Color DroneEyeColor = new Color(1f, 1f, 0.85f);
 
         // ---- 描画の順番（大きいほど手前） ----
         private const int StageOrder = 0;
@@ -93,6 +110,57 @@ namespace GravityGame.Editor
         private const int BossOrder = 4;
         private const int BulletOrder = 6;
 
+        // ---- 撃ち落とせるミサイル ----
+        private const float MissileDiameter = 0.75f;      // 通常のボス弾（0.5）よりひと回り大きくする
+        private const float MissileCoreScale = 0.5f;      // 中心の黄色い丸の大きさ（外側の丸に対する割合）
+        private const int MissileMaxHp = 1;               // プレイヤーの通常弾 1 発で撃ち落とせる
+
+        // ---- 飛行敵（ドローン） ----
+        private const int FlyingEnemyMaxHp = 3;
+        private const float FlyingEnemyFireInterval = 2.0f;
+        private const float FlyingEnemyHoverAmplitude = 0.5f; // 天井や床にぶつからないよう、ふわふわの幅は控えめにする
+        private const float FlyingEnemyBodyRadius = 0.45f;
+
+        // ---- ボス（逃走中の反撃） ----
+        private const float BossChaseAttackInterval = 2.2f;
+
+        // ---- uGUI の HUD ----
+        private const float UiReferenceWidth = 1920f;     // この画面サイズを基準に配置する
+        private const float UiReferenceHeight = 1080f;
+        private const int HudSortingOrder = 10;           // ほかの Canvas より手前に出す
+        private const int PreviewHealthIconCount = 6;     // エディタで見えるように最初から並べておく HP アイコンの数
+
+        // UI の色（#RRGGBB はデザインの色指定と同じ値）
+        private static readonly Color UiPanelColor = new Color(0.05f, 0.08f, 0.18f, 0.72f);       // 半透明ダークネイビー
+        private static readonly Color UiWindowColor = new Color(0.06f, 0.09f, 0.2f, 0.95f);       // タイトルやリザルトの窓
+        private static readonly Color UiInnerPanelColor = new Color(0f, 0f, 0f, 0.4f);            // 窓の中の暗い枠
+        private static readonly Color UiDimColor = new Color(0f, 0f, 0f, 0.62f);                  // 画面全体を暗くする幕
+        private static readonly Color UiGaugeBackgroundColor = new Color(0.1f, 0.1f, 0.15f, 0.9f); // ゲージの空の部分
+        private static readonly Color HealthIconColor = new Color32(0x4C, 0xEB, 0x73, 0xFF);      // #4CEB73 鮮やかな緑
+        private static readonly Color GravityIconColor = Color.cyan;
+        private static readonly Color FlipIndicatorColor = new Color(0.3f, 1f, 0.4f, 1f);         // 反転できる色（HudPresenter と同じ）
+        private static readonly Color GravityCooldownColor = new Color32(0xA8, 0x78, 0xFF, 0xFF); // #A878FF 紫
+        private static readonly Color BossHpFrameColor = new Color(0.08f, 0.04f, 0.1f, 0.85f);
+        private static readonly Color BossHpFillColor = new Color32(0xF2, 0x26, 0x8C, 0xFF);      // #F2268C マゼンタ
+        private static readonly Color WarningBackgroundColor = new Color(0.35f, 0.02f, 0.02f, 0.75f); // 赤黒
+        private static readonly Color WarningTextColor = new Color32(0xFF, 0x66, 0x22, 0xFF);     // #FF6622 警告オレンジ
+        private static readonly Color WarningGaugeColor = new Color32(0xFF, 0x59, 0x1A, 0xFF);    // #FF591A 警告オレンジ
+        private static readonly Color StatsInterceptedColor = new Color(0.6f, 0.95f, 1f);          // ライトシアン
+        private static readonly Color BannerTextColor = new Color32(0xFF, 0xD9, 0x33, 0xFF);      // #FFD933 黄色
+        private static readonly Color ConceptTextColor = new Color(0.7f, 0.9f, 1f);                // 薄い水色
+        private static readonly Color StartButtonColor = new Color(0.2f, 0.85f, 0.95f);            // シアン系
+        private static readonly Color RetryButtonColor = new Color(0.95f, 0.75f, 0.2f);
+        private static readonly Color ButtonLabelColor = new Color(0.05f, 0.05f, 0.1f);            // ボタンの文字（濃い色）
+        private static readonly Color GameOverTitleColor = new Color32(0xFF, 0x55, 0x55, 0xFF);   // #FF5555 赤
+        private static readonly Color TextOutlineColor = new Color(0f, 0f, 0f, 0.8f);
+
+        // UI のアンカー（親のどこを基準に置くか）
+        private static readonly Vector2 AnchorTopLeft = new Vector2(0f, 1f);
+        private static readonly Vector2 AnchorTopCenter = new Vector2(0.5f, 1f);
+        private static readonly Vector2 AnchorTopRight = new Vector2(1f, 1f);
+        private static readonly Vector2 AnchorCenter = new Vector2(0.5f, 0.5f);
+        private static readonly Vector2 AnchorBottomCenter = new Vector2(0.5f, 0f);
+
         // 組み立て中に使う素材（BuildMockPlayScene の最初で読み込む）
         private static Sprite s_squareSprite;
         private static Sprite s_circleSprite;
@@ -101,6 +169,8 @@ namespace GravityGame.Editor
         private static PhysicsMaterial2D s_noFrictionMaterial;
         private static GimmickConfig s_gimmickConfig;
         private static InputActionAsset s_inputActions;
+        private static Sprite s_uiSprite;      // UI の四角い枠（Unity 標準の UISprite）
+        private static Font s_uiFont;          // UI の文字のフォント（Unity 標準）
 
         // 設定アセットに値を入れた項目の名前（入れ忘れのチェックに使う）
         private static readonly HashSet<string> s_writtenPropertyNames = new HashSet<string>();
@@ -130,6 +200,7 @@ namespace GravityGame.Editor
             CreateFolderIfMissing(ConfigFolder);
             CreateFolderIfMissing(PrefabFolder);
             CreateFolderIfMissing(SceneFolder);
+            CreateFolderIfMissing(UiPrefabFolder);
 
             // ---- 3. 調整値（ScriptableObject） ----
             // 毎回すべての項目にテスト用の値を入れ直す（項目名が変わっても、古い値や初期値が残らないようにする）
@@ -142,11 +213,13 @@ namespace GravityGame.Editor
             // ---- 4. 見た目の素材 ----
             LoadVisualAssets();
 
-            // ---- 5. プレハブ（弾・敵・瓦礫・ボスの弾） ----
+            // ---- 5. プレハブ（弾・敵・瓦礫・ボスの弾・撃ち落とせるミサイル・飛行敵） ----
             PlayerBullet bulletPrefab = BuildBulletPrefab();
             EnemyController enemyPrefab = BuildEnemyPrefab(enemyConfig);
             GravityDebris debrisPrefab = BuildDebrisPrefab();
             BossProjectile bossProjectilePrefab = BuildBossProjectilePrefab();
+            BossProjectile missilePrefab = BuildDestructibleMissilePrefab();
+            FlyingShooterEnemy flyingEnemyPrefab = BuildFlyingEnemyPrefab(missilePrefab);
 
             // ---- 6. ステージ ----
             BuildStage();
@@ -160,41 +233,39 @@ namespace GravityGame.Editor
             // 2人をつなぐ紐（離れすぎると引き戻す。壁は貫通する）
             BuildPlayerTether(player1, player2);
 
-            // ---- 8. ギミックと敵 ----
+            // ---- 8. ギミックと敵（STG 7割：重力ギミック 3割） ----
             Transform gimmickParent = new GameObject("Gimmicks").transform;
             Transform enemyParent = new GameObject("Enemies").transform;
 
-            // 敵は Dynamic で重力を受けるので、床（Y = -5.0）か足場の上に置く
-            // エリア1：箱を落として床の敵を潰す
+            // 主役：空中に浮かんで撃ってくる飛行敵。床側・中央・天井側と高さを変えて置く。
+            // 箱では潰せないので、長押し連射＋ジャンプ／重力反転で射線を合わせて撃ち落とす。
+            PlaceFlyingEnemy(flyingEnemyPrefab, "FlyingEnemy_1_Center", enemyParent, new Vector3(3f, -0.2f, 0f));
+            PlaceFlyingEnemy(flyingEnemyPrefab, "FlyingEnemy_2_Ceiling", enemyParent, new Vector3(9f, 4.0f, 0f));
+            PlaceFlyingEnemy(flyingEnemyPrefab, "FlyingEnemy_3_Floor", enemyParent, new Vector3(18f, -3.0f, 0f));
+            PlaceFlyingEnemy(flyingEnemyPrefab, "FlyingEnemy_4_Ceiling", enemyParent, new Vector3(23f, 4.0f, 0f));
+            PlaceFlyingEnemy(flyingEnemyPrefab, "FlyingEnemy_5_Center", enemyParent, new Vector3(31f, -0.5f, 0f));
+            PlaceFlyingEnemy(flyingEnemyPrefab, "FlyingEnemy_6_Floor", enemyParent, new Vector3(41f, -3.0f, 0f));
+
+            // 地上の敵は Dynamic で重力を受けるので、床（Y = -5.0）の上に置く。数は 4 体に絞る
+            // エリア1：箱を重力反転で天井へ上げ、落として床の敵2体をまとめて潰す
             GravityCrate crate1 = BuildGimmick<GravityCrate>("GravityCrate_1", gimmickParent,
                 new Vector3(-2.5f, -4.4f, 0f), new Vector2(2.0f, 2.0f), CrateColor, 3f);
             PlaceEnemy(enemyPrefab, "Enemy_A1_Floor_1", enemyParent, new Vector3(-0.2f, -5.0f, 0f));
             PlaceEnemy(enemyPrefab, "Enemy_A1_Floor_2", enemyParent, new Vector3(1.2f, -5.0f, 0f));
 
-            // エリア1：床の敵2体の上に乗った箱。重力↑で天井へ上がり、重力↓で落ちてきて2体まとめて潰す
-            GravityCrate crate2 = BuildGimmick<GravityCrate>("GravityCrate_2", gimmickParent,
-                new Vector3(3.2f, -3.5f, 0f), new Vector2(1.8f, 1.8f), CrateColor, 3f);
-            PlaceEnemy(enemyPrefab, "Enemy_A1_Floor_3", enemyParent, new Vector3(2.6f, -5.0f, 0f));
-            PlaceEnemy(enemyPrefab, "Enemy_A1_Floor_4", enemyParent, new Vector3(3.8f, -5.0f, 0f));
-
-            // エリア2：崩れる壁を撃って壊し、下の敵に落とす
+            // エリア2：崩れる壁。飛行敵の弾を防ぐ遮蔽になり、撃って壊すと射線が通る
             BuildGimmick<BreakableWall>("BreakableWall_1", gimmickParent,
-                new Vector3(11f, -0.2f, 0f), new Vector2(1.6f, 4.2f), WallColor, 1f);
-            PlaceEnemy(enemyPrefab, "Enemy_A2_Floor_1", enemyParent, new Vector3(10.4f, -5.0f, 0f));
-            PlaceEnemy(enemyPrefab, "Enemy_A2_Floor_2", enemyParent, new Vector3(11.6f, -5.0f, 0f));
+                new Vector3(13f, -3.4f, 0f), new Vector2(1.2f, 4.2f), WallColor, 1f);
+            PlaceEnemy(enemyPrefab, "Enemy_A2_Floor_1", enemyParent, new Vector3(15.5f, -5.0f, 0f));
 
-            // エリア3：箱と瓦礫でまとめて潰す。奥では敵が湧き続ける
-            GravityCrate crate3 = BuildGimmick<GravityCrate>("GravityCrate_3", gimmickParent,
+            // エリア3：箱で床の敵を潰す
+            GravityCrate crate2 = BuildGimmick<GravityCrate>("GravityCrate_2", gimmickParent,
                 new Vector3(24f, -4.4f, 0f), new Vector2(2.2f, 2.2f), CrateColor, 3f);
-            GravityDebris debris1 = BuildGimmick<GravityDebris>("GravityDebris_1", gimmickParent,
-                new Vector3(28.5f, -4.6f, 0f), new Vector2(1.4f, 1.4f), DebrisColor, 1f);
-            // テスト中に消えないように、寿命をオフにする
-            SerializedObject debris1So = new SerializedObject(debris1);
-            SetBool(debris1So, "_shouldUseLifeTime", false);
-            debris1So.ApplyModifiedPropertiesWithoutUndo();
             PlaceEnemy(enemyPrefab, "Enemy_A3_Floor_1", enemyParent, new Vector3(26.2f, -5.0f, 0f));
-            PlaceEnemy(enemyPrefab, "Enemy_A3_Floor_2", enemyParent, new Vector3(30.2f, -5.0f, 0f));
-            BuildEnemySpawner(enemyPrefab);
+
+            // ボス部屋の手前：弾幕を避ける遮蔽の壁
+            BuildGimmick<BreakableWall>("BreakableWall_2", gimmickParent,
+                new Vector3(34f, -3.4f, 0f), new Vector2(1.2f, 4.2f), WallColor, 1f);
 
             // ボス部屋（エリア4）：入ってすぐ使える箱
             GravityCrate bossCrate = BuildGimmick<GravityCrate>("GravityCrate_Boss", gimmickParent,
@@ -202,7 +273,7 @@ namespace GravityGame.Editor
 
             // ---- 9. ボス ----
             BossController boss = BuildBoss(bossConfig, enemyPrefab, debrisPrefab, bossProjectilePrefab,
-                out SpriteRenderer bossBodyRenderer);
+                missilePrefab, out SpriteRenderer bossBodyRenderer);
 
             // ---- 10. カメラ ----
             CoopCameraController coopCamera = BuildCamera(player1, player2);
@@ -211,8 +282,9 @@ namespace GravityGame.Editor
             BuildBossArenaTrigger(boss, coopCamera, bossBodyRenderer);
 
             // ---- 12. マネージャーと HUD ----
-            GravityCrate[] crates = { crate1, crate2, crate3, bossCrate };
-            BuildManagers(gravityConfig, player1, player2, boss, crates);
+            // BattleStatsUI が MULTI CRUSH を見張る箱（シーンに置いた箱をすべて渡す）
+            GravityCrate[] crates = { crate1, crate2, bossCrate };
+            BuildManagers(gravityConfig, boss, crates);
 
             // ---- 13. 保存 ----
             AssetDatabase.SaveAssets();
@@ -222,8 +294,10 @@ namespace GravityGame.Editor
                 "[MockSceneBuilder] Mock シーンを作りました。\n" +
                 $"  シーン: {ScenePath}（保存{(isSaved ? "成功" : "失敗")}）\n" +
                 $"  設定: {ConfigFolder} に Gravity / Player / Gimmick / Enemy / Boss の5つ\n" +
-                $"  プレハブ: {BulletPrefabPath}, {EnemyPrefabPath}, {DebrisPrefabPath}, {BossProjectilePrefabPath}\n" +
-                $"  プレイヤー 2人 / 箱 {crates.Length}個 / 瓦礫 1個 / 崩れる壁 1枚 / 敵 8体 + スポナー / ボス 1体\n" +
+                $"  プレハブ: {BulletPrefabPath}, {EnemyPrefabPath}, {DebrisPrefabPath}, {BossProjectilePrefabPath},\n" +
+                $"            {DestructibleMissilePrefabPath}, {FlyingEnemyPrefabPath}\n" +
+                $"  HUD: {GameHudCanvasPrefabPath}（イラストはプレハブの Image の Source Image で差し替え）\n" +
+                $"  プレイヤー 2人 / 飛行敵 6体 / 地上の敵 4体 / 箱 {crates.Length}個 / 崩れる壁 2枚 / ボス 1体\n" +
                 "  ▶ Play → Space / Enter でスタート。R キーでリセット。");
         }
 
@@ -281,8 +355,9 @@ namespace GravityGame.Editor
             SetFloat(so, "_groundCheckDistance", 0.15f);
             SetInt(so, "_maxHp", 5);
             SetFloat(so, "_invincibleDuration", 1.0f);
-            SetFloat(so, "_normalFireInterval", 0.25f);
-            SetFloat(so, "_normalBulletSpeed", 16.0f);
+            // 長押しのオート連射を気持ちよくするため、間隔を短く・弾を速くする
+            SetFloat(so, "_normalFireInterval", 0.14f);
+            SetFloat(so, "_normalBulletSpeed", 18.0f);
             SetInt(so, "_normalDamage", 1);
             SetFloat(so, "_chargeRequiredTime", 0.8f);
             SetFloat(so, "_chargeBulletSpeed", 20.0f);
@@ -332,7 +407,8 @@ namespace GravityGame.Editor
         {
             BossConfig config = LoadOrCreateAsset<BossConfig>(BossConfigPath);
             SerializedObject so = BeginConfig(config);
-            SetInt(so, "_maxHp", 36);
+            // 連射が速くなったので、逃走中から撃ち続けてボス戦でちょうどトドメを刺せる量にする
+            SetInt(so, "_maxHp", 70);
             SetFloat(so, "_chaseMoveSpeed", 3.0f);
             SetFloat(so, "_bossLostTimeout", 8.0f);
             SetFloat(so, "_spawnInterval", 4.5f);
@@ -396,6 +472,19 @@ namespace GravityGame.Editor
 
             // 1P・2P の入力に使う Input Actions アセット
             s_inputActions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputActionsPath);
+
+            // uGUI 用の Unity 標準の素材（無ければ 2D の図形で代用する）
+            s_uiSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+            if (s_uiSprite == null)
+            {
+                s_uiSprite = s_squareSprite;
+            }
+
+            s_uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (s_uiFont == null)
+            {
+                s_uiFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            }
         }
 
         // =====================================================================
@@ -516,6 +605,89 @@ namespace GravityGame.Editor
         }
 
         /// <summary>
+        /// プレイヤーの弾で撃ち落とせるミサイルのプレハブを作る（すでにあれば上書きする）。
+        /// 赤紫のボス弾と見分けられるよう、オレンジの丸の中に黄色い丸を重ねた、やや大きめの見た目にする。
+        /// </summary>
+        private static BossProjectile BuildDestructibleMissilePrefab()
+        {
+            GameObject go = CreateRoundProjectileObject("DestructibleMissileMock", MissileOuterColor, MissileDiameter);
+
+            // 中心の黄色い丸（親の Scale を引き継ぐので、割合だけ指定すればよい）
+            GameObject core = new GameObject("Core");
+            core.transform.SetParent(go.transform, false);
+            core.transform.localScale = new Vector3(MissileCoreScale, MissileCoreScale, 1f);
+            SpriteRenderer coreRenderer = core.AddComponent<SpriteRenderer>();
+            coreRenderer.sprite = s_circleSprite;
+            coreRenderer.color = MissileCoreColor;
+            coreRenderer.sortingOrder = BulletOrder + 1;
+            if (s_spriteMaterial != null)
+            {
+                coreRenderer.sharedMaterial = s_spriteMaterial;
+            }
+
+            BossProjectile projectile = go.AddComponent<BossProjectile>();
+            SerializedObject so = new SerializedObject(projectile);
+            SetLayerMask(so, "_groundLayers", DefaultLayerMask);
+            SetBool(so, "_isDestructible", true);
+            SetInt(so, "_maxHp", MissileMaxHp);
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(go, DestructibleMissilePrefabPath);
+            Object.DestroyImmediate(go);
+            return prefab.GetComponent<BossProjectile>();
+        }
+
+        /// <summary>
+        /// 空中に浮かんで弾を撃つ飛行敵（ドローン）のプレハブを作る（すでにあれば上書きする）。
+        /// 構成：FlyingShooterEnemyMock（物理・射撃）→ VisualRoot（プレイヤーの方向で左右反転）
+        ///       → Body / Rotor / Eye / FirePoint
+        /// </summary>
+        private static FlyingShooterEnemy BuildFlyingEnemyPrefab(BossProjectile missilePrefab)
+        {
+            GameObject root = new GameObject("FlyingShooterEnemyMock");
+
+            // 重力を受けず、自分で上下にふわふわ動く（FlyingShooterEnemy の Awake でも Kinematic にしている）
+            Rigidbody2D rb = root.AddComponent<Rigidbody2D>();
+            rb.bodyType = RigidbodyType2D.Kinematic;
+            rb.gravityScale = 0f;
+            rb.freezeRotation = true;
+
+            CircleCollider2D circle = root.AddComponent<CircleCollider2D>();
+            circle.radius = FlyingEnemyBodyRadius;
+
+            FlyingShooterEnemy enemy = root.AddComponent<FlyingShooterEnemy>();
+
+            // 見た目（丸い胴体＋上にプロペラ＋前を向いた目）
+            Transform visualRoot = new GameObject("VisualRoot").transform;
+            visualRoot.SetParent(root.transform, false);
+            CreateSpriteObject("Body", visualRoot, Vector3.zero, new Vector2(0.9f, 0.9f), DroneBodyColor,
+                s_circleSprite, EnemyOrder);
+            CreateSpriteObject("Rotor", visualRoot, new Vector3(0f, 0.55f, 0f), new Vector2(1.3f, 0.15f),
+                DroneRotorColor, s_squareSprite, EnemyOrder + 1);
+            CreateSpriteObject("Eye", visualRoot, new Vector3(0.22f, 0.05f, 0f), new Vector2(0.3f, 0.25f),
+                DroneEyeColor, s_squareSprite, EnemyOrder + 1);
+
+            // 弾が出る位置（体の当たり判定の外。VisualRoot の子なので、向きに合わせて左右が入れ替わる）
+            Transform firePoint = new GameObject("FirePoint").transform;
+            firePoint.SetParent(visualRoot, false);
+            firePoint.localPosition = new Vector3(0.65f, 0f, 0f);
+
+            SerializedObject so = new SerializedObject(enemy);
+            SetInt(so, "_maxHp", FlyingEnemyMaxHp);
+            SetFloat(so, "_hoverAmplitude", FlyingEnemyHoverAmplitude);
+            SetFloat(so, "_fireInterval", FlyingEnemyFireInterval);
+            SetObject(so, "_projectilePrefab", missilePrefab);
+            SetObject(so, "_firePoint", firePoint);
+            SetBool(so, "_shouldShootDestructible", true);
+            SetObject(so, "_visualRoot", visualRoot);
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, FlyingEnemyPrefabPath);
+            Object.DestroyImmediate(root);
+            return prefab.GetComponent<FlyingShooterEnemy>();
+        }
+
+        /// <summary>
         /// 雑魚敵のプレハブを作る（すでにあれば上書きする）。
         /// 構成：EnemyMock（物理・動き）→ VisualRoot（向きと上下で反転する）→ Body / FacingMarker
         /// </summary>
@@ -588,11 +760,9 @@ namespace GravityGame.Editor
             CreateBlock("LeftWall", stage, new Vector3(-20.5f, 0f, 0f), new Vector2(1f, 13f));
             CreateBlock("RightWall", stage, new Vector3(72.5f, 0f, 0f), new Vector2(1f, 13f));
 
-            // 追跡エリアの足場（床からジャンプで届く高さにしてある）
+            // 追跡エリアの足場（床からジャンプで届く高さにしてある）。
+            // 重力反転で天井へ移って弾を避けながら撃ち返せるよう、床と天井の間の足場は最小限にする
             CreateBlock("MidPlatform", stage, new Vector3(-9f, -2.4f, 0f), new Vector2(4f, 0.6f));
-            CreateBlock("Platform_A2", stage, new Vector3(6f, -2.4f, 0f), new Vector2(4f, 0.6f));
-            CreateBlock("UpperLedge", stage, new Vector3(11f, 2.8f, 0f), new Vector2(3f, 0.6f));
-            CreateBlock("Platform_A3", stage, new Vector3(18f, -2.4f, 0f), new Vector2(4f, 0.6f));
             CreateBlock("Platform_PreBoss", stage, new Vector3(37f, -2.4f, 0f), new Vector2(4f, 0.6f));
 
             // ボス部屋の足場
@@ -703,32 +873,15 @@ namespace GravityGame.Editor
             return go.GetComponent<EnemyController>();
         }
 
-        /// <summary>エリア3の奥で、敵を定期的に生み出すスポナーを作る。</summary>
-        private static EnemySpawner BuildEnemySpawner(EnemyController enemyPrefab)
+        /// <summary>飛行敵のプレハブをシーンに1体置く（プレハブとのつながりを残す）。</summary>
+        private static FlyingShooterEnemy PlaceFlyingEnemy(FlyingShooterEnemy flyingEnemyPrefab, string name,
+            Transform parent, Vector3 position)
         {
-            GameObject go = new GameObject("EnemySpawner_A3");
-            go.transform.position = new Vector3(34f, -4.5f, 0f);
-
-            // 出てくる場所：床の上と、ボス部屋手前の足場の上
-            Transform spawnPoint1 = new GameObject("SpawnPoint_1").transform;
-            spawnPoint1.SetParent(go.transform, false);
-            spawnPoint1.position = new Vector3(34f, -4.5f, 0f);
-
-            Transform spawnPoint2 = new GameObject("SpawnPoint_2").transform;
-            spawnPoint2.SetParent(go.transform, false);
-            spawnPoint2.position = new Vector3(37f, -1.5f, 0f);
-
-            EnemySpawner spawner = go.AddComponent<EnemySpawner>();
-            SerializedObject so = new SerializedObject(spawner);
-            SetObject(so, "_enemyPrefab", enemyPrefab);
-            SetObjectArray(so, "_spawnPoints", new Object[] { spawnPoint1, spawnPoint2 });
-            SetFloat(so, "_spawnInterval", 6.0f);
-            SetInt(so, "_maxAliveCount", 2);
-            SetBool(so, "_shouldAutoSpawnOnPlay", true);
-            SetBool(so, "_shouldSpawnOnStart", false);
-            so.ApplyModifiedPropertiesWithoutUndo();
-
-            return spawner;
+            GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(flyingEnemyPrefab.gameObject);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            return go.GetComponent<FlyingShooterEnemy>();
         }
 
         /// <summary>
@@ -818,7 +971,8 @@ namespace GravityGame.Editor
         /// 逃げる道すじ（ChaseWaypoints）とボス戦の巡回地点（BattleWaypoints）も作る。
         /// </summary>
         private static BossController BuildBoss(BossConfig bossConfig, EnemyController enemyPrefab,
-            GravityDebris debrisPrefab, BossProjectile projectilePrefab, out SpriteRenderer bodyRenderer)
+            GravityDebris debrisPrefab, BossProjectile projectilePrefab, BossProjectile destructibleProjectilePrefab,
+            out SpriteRenderer bodyRenderer)
         {
             GameObject root = new GameObject("Boss");
             root.transform.position = new Vector3(-5.5f, 1.8f, 0f);
@@ -891,6 +1045,13 @@ namespace GravityGame.Editor
             SetObject(so, "_firePoint", firePoint);
             SetFloat(so, "_projectileSpeed", 8.5f);
             SetInt(so, "_projectileDamage", 1);
+            // 逃走中も、撃ち落とせるミサイルで反撃してくる（撃ち合いを追跡パートから楽しめるようにする）
+            SetBool(so, "_canShootInChase", true);
+            SetFloat(so, "_chaseAttackInterval", BossChaseAttackInterval);
+            SetBool(so, "_shouldShootDestructibleInChase", true);
+            SetObject(so, "_destructibleProjectilePrefab", destructibleProjectilePrefab);
+            // ボス戦では、通常弾と撃ち落とせるミサイルを混ぜて撃つ
+            SetBool(so, "_shouldMixDestructibleInBattle", true);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return boss;
@@ -1053,10 +1214,9 @@ namespace GravityGame.Editor
         // =====================================================================
 
         /// <summary>
-        /// ゲーム進行・重力・演出・HUD をまとめたオブジェクトを作る。
+        /// ゲーム進行・重力・演出をまとめたオブジェクトと、HUD（uGUI の Canvas）を作る。
         /// </summary>
-        private static void BuildManagers(GravityConfig gravityConfig, PlayerController player1,
-            PlayerController player2, BossController boss, GravityCrate[] crates)
+        private static void BuildManagers(GravityConfig gravityConfig, BossController boss, GravityCrate[] crates)
         {
             GameObject go = new GameObject("Managers");
 
@@ -1097,60 +1257,532 @@ namespace GravityGame.Editor
             SetObject(feedbackSo, "_impulseSource", impulseSource);
             feedbackSo.ApplyModifiedPropertiesWithoutUndo();
 
-            // ---- 本番の HUD（画面の部品は無いので、データ（Model）だけを使う） ----
-            HudPresenter hudPresenter = go.AddComponent<HudPresenter>();
+            // ---- ボタンをマウスで押せるようにする（Input System 用の EventSystem） ----
+            BuildEventSystem();
+
+            // ---- HUD（uGUI の Canvas）：プレハブを作って保存し、シーンに置く ----
+            GameObject hudPrefab = BuildGameHudCanvasPrefab();
+            GameObject hudInstance = (GameObject)PrefabUtility.InstantiatePrefab(hudPrefab);
+
+            // シーンにしか無いもの（ボス・箱）は、プレハブ本体ではなくシーンに置いた方にだけ設定する。
+            // こうするとプレハブはシーンに依存せず、本番のシーンにもそのまま置ける（未設定なら自動で探す）。
+            HudPresenter hudPresenter = hudInstance.GetComponent<HudPresenter>();
             SerializedObject presenterSo = new SerializedObject(hudPresenter);
             SetObject(presenterSo, "_bossController", boss);
             presenterSo.ApplyModifiedPropertiesWithoutUndo();
 
-            // ---- 画面の切り替え（TMP を使わず、空のパネルで代わりにする） ----
-            GameFlowUI gameFlowUI = BuildGameFlowUI(go.transform);
-
-            // ---- テスト用の HUD（OnGUI） ----
-            MockPlayHud hud = go.AddComponent<MockPlayHud>();
-            SerializedObject hudSo = new SerializedObject(hud);
-            SetObject(hudSo, "_player1", player1);
-            SetObject(hudSo, "_player2", player2);
-            SetObject(hudSo, "_bossController", boss);
-            SetObject(hudSo, "_hudPresenter", hudPresenter);
-            SetObject(hudSo, "_gameFlowUI", gameFlowUI);
-            SetObjectArray(hudSo, "_crates", crates);
-            hudSo.ApplyModifiedPropertiesWithoutUndo();
+            BattleStatsUI battleStatsUI = hudInstance.GetComponent<BattleStatsUI>();
+            SerializedObject statsSo = new SerializedObject(battleStatsUI);
+            SetObjectArray(statsSo, "_crates", crates);
+            statsSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>
-        /// GameFlowUI と、ステートごとに切り替わる空のパネルを作る。
-        /// 見た目は MockPlayHud（OnGUI）が出すので、パネルは中身の無い GameObject でよい。
+        /// uGUI のボタンをマウスで押せるようにする EventSystem を作る。
+        /// 旧 Input Manager ではなく Input System を使うので、InputSystemUIInputModule を付ける。
         /// </summary>
-        private static GameFlowUI BuildGameFlowUI(Transform managers)
+        private static void BuildEventSystem()
         {
-            Transform panels = new GameObject("GameFlowPanels").transform;
-            panels.SetParent(managers, false);
-
-            GameObject titlePanel = CreateEmptyChild("TitlePanel", panels);
-            GameObject hudPanel = CreateEmptyChild("HudPanel", panels);
-            GameObject clearPanel = CreateEmptyChild("ClearPanel", panels);
-            GameObject gameOverPanel = CreateEmptyChild("GameOverPanel", panels);
-            GameObject creditsPanel = CreateEmptyChild("CreditsPanel", panels);
-
-            GameFlowUI gameFlowUI = managers.gameObject.AddComponent<GameFlowUI>();
-            SerializedObject so = new SerializedObject(gameFlowUI);
-            SetObject(so, "_titlePanel", titlePanel);
-            SetObject(so, "_hudPanel", hudPanel);
-            SetObject(so, "_clearPanel", clearPanel);
-            SetObject(so, "_gameOverPanel", gameOverPanel);
-            SetObject(so, "_creditsPanel", creditsPanel);
-            so.ApplyModifiedPropertiesWithoutUndo();
-
-            return gameFlowUI;
+            GameObject go = new GameObject("EventSystem");
+            go.AddComponent<EventSystem>();
+            InputSystemUIInputModule inputModule = go.AddComponent<InputSystemUIInputModule>();
+            inputModule.AssignDefaultActions(); // マウスクリック・決定キーなどの標準の操作を割り当てる
         }
 
-        /// <summary>中身の無い子オブジェクトを作る。</summary>
-        private static GameObject CreateEmptyChild(string name, Transform parent)
+        // =====================================================================
+        // HUD（uGUI の Canvas プレハブ）
+        // =====================================================================
+
+        /// <summary>
+        /// HUD・タイトル・クリア・ゲームオーバーの画面をまとめた Canvas を組み立てて、プレハブとして保存する。
+        /// イラストを差し替えたいときは、プレハブを開いて各 Image の「Source Image」に画像を入れるだけでよい。
+        /// </summary>
+        /// <returns>保存したプレハブ（アセット）。</returns>
+        private static GameObject BuildGameHudCanvasPrefab()
         {
-            GameObject go = new GameObject(name);
+            // ---- ルート：Canvas ----
+            GameObject canvasRoot = new GameObject("GameHudCanvas", typeof(RectTransform));
+            canvasRoot.layer = LayerMask.NameToLayer("UI");
+
+            Canvas canvas = canvasRoot.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = HudSortingOrder;
+
+            // 画面の大きさが変わっても、1920×1080 のときと同じ見た目になるよう拡大縮小する
+            CanvasScaler scaler = canvasRoot.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(UiReferenceWidth, UiReferenceHeight);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            canvasRoot.AddComponent<GraphicRaycaster>(); // ボタンのクリックを受け取る
+
+            HudPresenter hudPresenter = canvasRoot.AddComponent<HudPresenter>();
+            GameFlowUI gameFlowUI = canvasRoot.AddComponent<GameFlowUI>();
+            BattleStatsUI battleStatsUI = canvasRoot.AddComponent<BattleStatsUI>();
+
+            Transform root = canvasRoot.transform;
+
+            // ---- 各画面（パネル）を作る ----
+            HudParts hud = BuildHudPanel(root);
+            TitleParts title = BuildTitlePanel(root, gameFlowUI);
+            ResultParts clear = BuildClearPanel(root, gameFlowUI);
+            ResultParts gameOver = BuildGameOverPanel(root, gameFlowUI);
+
+            // ---- HudPresenter：HP・重力・ボスの表示 ----
+            SerializedObject presenterSo = new SerializedObject(hudPresenter);
+            SetObject(presenterSo, "_teamHealthIcons", hud.TeamHealthIcons);
+            SetObject(presenterSo, "_gravityCooldownSlider", hud.GravityCooldownSlider);
+            SetObject(presenterSo, "_gravityDirectionLegacyText", hud.GravityDirectionLabel);
+            SetObject(presenterSo, "_gravityDirectionIcon", hud.GravityDirectionIcon);
+            SetObject(presenterSo, "_flipUpIndicator", hud.FlipUpIndicator);
+            SetObject(presenterSo, "_flipDownIndicator", hud.FlipDownIndicator);
+            SetObject(presenterSo, "_bossHpRoot", hud.BossHpBarRoot);
+            SetObject(presenterSo, "_bossHpSlider", hud.BossHpSlider);
+            SetObject(presenterSo, "_bossHpLegacyText", hud.BossHpLabel);
+            SetBool(presenterSo, "_shouldShowBossHpInChase", true);
+            SetObject(presenterSo, "_bossLostWarningPanel", hud.BossLostWarningPanel);
+            SetObject(presenterSo, "_bossLostSlider", hud.BossLostSlider);
+            presenterSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // ---- GameFlowUI：ステートに合わせて画面を切り替える ----
+            SerializedObject flowSo = new SerializedObject(gameFlowUI);
+            SetObject(flowSo, "_titlePanel", title.Panel);
+            SetObject(flowSo, "_hudPanel", hud.Panel);
+            SetObject(flowSo, "_clearPanel", clear.Panel);
+            SetObject(flowSo, "_gameOverPanel", gameOver.Panel);
+            flowSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // ---- BattleStatsUI：撃破・迎撃の数、MULTI CRUSH、操作説明、リザルトの文字 ----
+            SerializedObject statsSo = new SerializedObject(battleStatsUI);
+            SetObject(statsSo, "_gameFlowUI", gameFlowUI);
+            SetObject(statsSo, "_statsRoot", hud.StatsPanel);
+            SetBool(statsSo, "_isStatsVisible", true);
+            SetObject(statsSo, "_defeatedCountText", hud.DefeatedCountText);
+            SetObject(statsSo, "_interceptedCountText", hud.InterceptedCountText);
+            SetObject(statsSo, "_multiCrushBannerRoot", hud.MultiCrushBanner);
+            SetObject(statsSo, "_multiCrushBannerText", hud.MultiCrushBannerText);
+            SetObject(statsSo, "_controlsGuideText", title.ControlsGuideText);
+            SetObject(statsSo, "_clearStatsText", clear.DetailText);
+            SetObject(statsSo, "_gameOverReasonText", gameOver.DetailText);
+            SetBool(statsSo, "_shouldEnableKeyboardShortcuts", true);
+            statsSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // ---- プレハブとして保存し、組み立てに使ったものは消す ----
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(canvasRoot, GameHudCanvasPrefabPath);
+            Object.DestroyImmediate(canvasRoot);
+            return prefab;
+        }
+
+        // ---- パネルを作った結果をまとめて返すための入れ物 ----
+
+        /// <summary>プレイ中の HUD パネルの部品。</summary>
+        private class HudParts
+        {
+            public GameObject Panel;
+            public HealthIconView TeamHealthIcons;
+            public Image GravityDirectionIcon;
+            public Text GravityDirectionLabel;
+            public Image FlipUpIndicator;
+            public Image FlipDownIndicator;
+            public Slider GravityCooldownSlider;
+            public GameObject BossHpBarRoot;
+            public Slider BossHpSlider;
+            public Text BossHpLabel;
+            public GameObject BossLostWarningPanel;
+            public Slider BossLostSlider;
+            public GameObject StatsPanel;
+            public Text DefeatedCountText;
+            public Text InterceptedCountText;
+            public GameObject MultiCrushBanner;
+            public Text MultiCrushBannerText;
+        }
+
+        /// <summary>タイトルパネルの部品。</summary>
+        private class TitleParts
+        {
+            public GameObject Panel;
+            public Text ControlsGuideText;
+        }
+
+        /// <summary>クリア・ゲームオーバーパネルの部品。</summary>
+        private class ResultParts
+        {
+            public GameObject Panel;
+            public Text DetailText; // クリア：撃破・迎撃の数 / ゲームオーバー：理由
+        }
+
+        /// <summary>
+        /// プレイ中の HUD。画面の中央は広く空けて、情報は上の端にまとめる。
+        /// 左上：チーム HP と重力 / 上中央：ボス / 右上：撃破・迎撃の数 / 中央やや上：MULTI CRUSH
+        /// </summary>
+        private static HudParts BuildHudPanel(Transform canvasRoot)
+        {
+            HudParts parts = new HudParts();
+
+            RectTransform panel = CreateUiObject("HudPanel", canvasRoot);
+            StretchToParent(panel, 0f);
+            parts.Panel = panel.gameObject;
+
+            // ================= 左上：プレイヤーの状態 =================
+            RectTransform playerStatus = CreateUiObject("TopLeft_PlayerStatus", panel);
+            SetRect(playerStatus, AnchorTopLeft, new Vector2(28f, -24f), new Vector2(420f, 128f));
+            StretchToParent(CreateImage("PanelBackground", playerStatus, UiPanelColor).rectTransform, 0f);
+
+            // ---- 上段：チーム HP のアイコン ----
+            RectTransform healthRow = CreateUiObject("TeamHealthRow", playerStatus);
+            SetRect(healthRow, AnchorTopLeft, new Vector2(16f, -12f), new Vector2(388f, 50f));
+            AddHorizontalLayout(healthRow.gameObject, 10f);
+
+            // ひな形（HP が増えたとき、これを複製してアイコンを足す）。ひな形そのものは表示しない
+            Image healthIconTemplate = CreateImage("HealthIconTemplate", healthRow, HealthIconColor);
+            healthIconTemplate.rectTransform.sizeDelta = new Vector2(44f, 44f);
+            healthIconTemplate.gameObject.SetActive(false);
+
+            // エディタでも見た目を確認できるように、最初から 6 個並べておく
+            for (int i = 1; i <= PreviewHealthIconCount; i++)
+            {
+                Image icon = CreateImage("HealthIcon_" + i.ToString("00"), healthRow, HealthIconColor);
+                icon.rectTransform.sizeDelta = new Vector2(44f, 44f);
+            }
+
+            HealthIconView healthIconView = healthRow.gameObject.AddComponent<HealthIconView>();
+            SerializedObject healthSo = new SerializedObject(healthIconView);
+            SetObject(healthSo, "_iconContainer", healthRow);
+            SetObject(healthSo, "_iconTemplate", healthIconTemplate);
+            healthSo.ApplyModifiedPropertiesWithoutUndo();
+            parts.TeamHealthIcons = healthIconView;
+
+            // ---- 下段：重力の向き・反転できるか・クールタイム ----
+            RectTransform gravityRow = CreateUiObject("GravityStatusRow", playerStatus);
+            SetRect(gravityRow, AnchorTopLeft, new Vector2(16f, -72f), new Vector2(388f, 44f));
+            AddHorizontalLayout(gravityRow.gameObject, 6f);
+
+            parts.GravityDirectionIcon = CreateImage("GravityDirectionIcon", gravityRow, GravityIconColor);
+            parts.GravityDirectionIcon.rectTransform.sizeDelta = new Vector2(30f, 30f);
+
+            parts.GravityDirectionLabel = CreateText("GravityDirectionLabel", gravityRow, "GRAVITY ↓", 20,
+                Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
+            parts.GravityDirectionLabel.rectTransform.sizeDelta = new Vector2(120f, 30f);
+            parts.GravityDirectionLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            parts.FlipUpIndicator = CreateFlipIndicator("FlipUpIndicator", gravityRow, "↑");
+            parts.FlipDownIndicator = CreateFlipIndicator("FlipDownIndicator", gravityRow, "↓");
+
+            parts.GravityCooldownSlider = CreateGauge("GravityCooldownBar", gravityRow, GravityCooldownColor);
+            parts.GravityCooldownSlider.GetComponent<RectTransform>().sizeDelta = new Vector2(122f, 16f);
+
+            // ================= 上中央：ボス =================
+            RectTransform bossArea = CreateUiObject("TopCenter_BossArea", panel);
+            SetRect(bossArea, AnchorTopCenter, new Vector2(0f, -24f), new Vector2(640f, 122f));
+
+            // ---- 上段：ボスの HP バー ----
+            RectTransform bossHpRoot = CreateUiObject("BossHpBarRoot", bossArea);
+            SetRect(bossHpRoot, AnchorTopCenter, Vector2.zero, new Vector2(640f, 46f));
+            parts.BossHpBarRoot = bossHpRoot.gameObject;
+
+            StretchToParent(CreateImage("BossHpFrame", bossHpRoot, BossHpFrameColor).rectTransform, 0f);
+
+            parts.BossHpSlider = CreateGauge("BossHpSlider", bossHpRoot, BossHpFillColor);
+            StretchToParent(parts.BossHpSlider.GetComponent<RectTransform>(), 4f);
+
+            parts.BossHpLabel = CreateText("BossHpLabel", bossHpRoot, "BOSS  70 / 70", 22,
+                Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
+            StretchToParent(parts.BossHpLabel.rectTransform, 0f);
+            AddOutline(parts.BossHpLabel.gameObject);
+
+            // ---- 下段：ボスを見失いそうなときの警告（ふだんは隠す） ----
+            RectTransform warningPanel = CreateUiObject("BossLostWarningPanel", bossArea);
+            SetRect(warningPanel, AnchorTopCenter, new Vector2(0f, -54f), new Vector2(640f, 64f));
+            parts.BossLostWarningPanel = warningPanel.gameObject;
+
+            StretchToParent(CreateImage("WarningBackground", warningPanel, WarningBackgroundColor).rectTransform, 0f);
+
+            Text warningLabel = CreateText("WarningLabel", warningPanel, "⚠ ボスを見失いそう！急いで追え！", 21,
+                WarningTextColor, FontStyle.Bold, TextAnchor.MiddleCenter);
+            SetRect(warningLabel.rectTransform, AnchorTopCenter, new Vector2(0f, -4f), new Vector2(620f, 32f));
+            AddOutline(warningLabel.gameObject);
+
+            parts.BossLostSlider = CreateGauge("BossLostSlider", warningPanel, WarningGaugeColor);
+            SetRect(parts.BossLostSlider.GetComponent<RectTransform>(), AnchorBottomCenter,
+                new Vector2(0f, 8f), new Vector2(600f, 16f));
+
+            warningPanel.gameObject.SetActive(false);
+
+            // ================= 右上：撃破・迎撃の数（小さめ） =================
+            RectTransform statsPanel = CreateUiObject("TopRight_StatsPanel", panel);
+            SetRect(statsPanel, AnchorTopRight, new Vector2(-28f, -24f), new Vector2(182f, 68f));
+            parts.StatsPanel = statsPanel.gameObject;
+
+            StretchToParent(CreateImage("StatsBackground", statsPanel, UiPanelColor).rectTransform, 0f);
+
+            parts.DefeatedCountText = CreateText("DefeatedCountText", statsPanel, "撃破: 0 体", 18,
+                Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            SetRect(parts.DefeatedCountText.rectTransform, AnchorTopCenter, new Vector2(0f, -6f), new Vector2(158f, 28f));
+
+            parts.InterceptedCountText = CreateText("InterceptedCountText", statsPanel, "迎撃: 0 発", 18,
+                StatsInterceptedColor, FontStyle.Normal, TextAnchor.MiddleLeft);
+            SetRect(parts.InterceptedCountText.rectTransform, AnchorTopCenter, new Vector2(0f, -34f), new Vector2(158f, 28f));
+
+            // ================= 中央やや上：MULTI CRUSH のバナー（ふだんは隠す） =================
+            RectTransform banner = CreateUiObject("Center_MultiCrushBanner", panel);
+            SetRect(banner, AnchorTopCenter, new Vector2(0f, -170f), new Vector2(520f, 72f));
+            parts.MultiCrushBanner = banner.gameObject;
+
+            StretchToParent(CreateImage("BannerBackground", banner, UiInnerPanelColor).rectTransform, 0f);
+
+            parts.MultiCrushBannerText = CreateText("BannerText", banner, "MULTI CRUSH x2!", 36,
+                BannerTextColor, FontStyle.Bold, TextAnchor.MiddleCenter);
+            StretchToParent(parts.MultiCrushBannerText.rectTransform, 0f);
+            AddOutline(parts.MultiCrushBannerText.gameObject);
+
+            banner.gameObject.SetActive(false);
+
+            return parts;
+        }
+
+        /// <summary>タイトル画面。ロゴ・ゲームの説明・操作説明・スタートボタン。</summary>
+        private static TitleParts BuildTitlePanel(Transform canvasRoot, GameFlowUI gameFlowUI)
+        {
+            TitleParts parts = new TitleParts();
+
+            RectTransform panel = CreateUiObject("TitlePanel", canvasRoot);
+            StretchToParent(panel, 0f);
+            parts.Panel = panel.gameObject;
+
+            StretchToParent(CreateImage("DimOverlay", panel, UiDimColor).rectTransform, 0f);
+
+            RectTransform window = CreateUiObject("TitleWindow", panel);
+            SetRect(window, AnchorCenter, Vector2.zero, new Vector2(960f, 520f));
+            StretchToParent(CreateImage("WindowBackground", window, UiWindowColor).rectTransform, 0f);
+
+            // ロゴのイラスト用（最初はオフ）。Source Image にロゴを入れてオンにし、TitleText をオフにすると差し替えられる
+            Image logoImage = CreateImage("TitleLogoImage", window, Color.white);
+            logoImage.type = Image.Type.Simple;
+            logoImage.preserveAspect = true;
+            SetRect(logoImage.rectTransform, AnchorTopCenter, new Vector2(0f, -20f), new Vector2(560f, 110f));
+            logoImage.gameObject.SetActive(false);
+
+            Text titleText = CreateText("TitleText", window, "GRAVITY CHASE", 54,
+                Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
+            SetRect(titleText.rectTransform, AnchorTopCenter, new Vector2(0f, -36f), new Vector2(900f, 72f));
+            AddOutline(titleText.gameObject);
+
+            Text conceptText = CreateText("ConceptText", window,
+                "攻撃長押しで2人同時連射！逃げるボスを撃ちまくれ！\n空飛ぶ敵や光る弾を撃ち落とし、重力反転で弾幕をかわそう", 24,
+                ConceptTextColor, FontStyle.Normal, TextAnchor.MiddleCenter);
+            SetRect(conceptText.rectTransform, AnchorTopCenter, new Vector2(0f, -118f), new Vector2(900f, 80f));
+
+            // 操作説明（文字はプレイ開始時に BattleStatsUI が入れる）
+            RectTransform guidePanel = CreateUiObject("ControlsGuidePanel", window);
+            SetRect(guidePanel, AnchorTopCenter, new Vector2(0f, -210f), new Vector2(880f, 170f));
+            StretchToParent(CreateImage("GuideBackground", guidePanel, UiInnerPanelColor).rectTransform, 0f);
+
+            parts.ControlsGuideText = CreateText("ControlsGuideText", guidePanel, "（操作説明）", 20,
+                Color.white, FontStyle.Normal, TextAnchor.MiddleCenter);
+            parts.ControlsGuideText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            StretchToParent(parts.ControlsGuideText.rectTransform, 16f);
+
+            Button startButton = CreateButton("StartButton", window, "START  [Space / Enter]", StartButtonColor);
+            SetRect(startButton.GetComponent<RectTransform>(), AnchorBottomCenter, new Vector2(0f, 28f), new Vector2(380f, 72f));
+            // プレハブに保存される形でボタンとメソッドをつなぐ（Inspector の On Click() に表示される）
+            UnityEventTools.AddPersistentListener(startButton.onClick, gameFlowUI.OnStartGameClicked);
+
+            return parts;
+        }
+
+        /// <summary>クリア画面（ふだんは隠す）。</summary>
+        private static ResultParts BuildClearPanel(Transform canvasRoot, GameFlowUI gameFlowUI)
+        {
+            return BuildResultPanel(canvasRoot, gameFlowUI, "ClearPanel", "ClearWindow",
+                "ClearTitleText", "STAGE CLEAR! ボス撃破！", 46, BannerTextColor,
+                "ClearStatsText", "撃破: 0 体   /   迎撃: 0 発");
+        }
+
+        /// <summary>ゲームオーバー画面（ふだんは隠す）。</summary>
+        private static ResultParts BuildGameOverPanel(Transform canvasRoot, GameFlowUI gameFlowUI)
+        {
+            return BuildResultPanel(canvasRoot, gameFlowUI, "GameOverPanel", "GameOverWindow",
+                "GameOverTitleText", "GAME OVER", 52, GameOverTitleColor,
+                "GameOverReasonText", "チームHP 0...");
+        }
+
+        /// <summary>
+        /// クリア・ゲームオーバー共通の形の画面を作る（暗い幕＋中央の窓＋見出し＋説明＋リトライボタン）。
+        /// </summary>
+        private static ResultParts BuildResultPanel(Transform canvasRoot, GameFlowUI gameFlowUI,
+            string panelName, string windowName, string titleName, string titleContent, int titleFontSize,
+            Color titleColor, string detailName, string detailContent)
+        {
+            ResultParts parts = new ResultParts();
+
+            RectTransform panel = CreateUiObject(panelName, canvasRoot);
+            StretchToParent(panel, 0f);
+            parts.Panel = panel.gameObject;
+
+            StretchToParent(CreateImage("DimOverlay", panel, UiDimColor).rectTransform, 0f);
+
+            RectTransform window = CreateUiObject(windowName, panel);
+            SetRect(window, AnchorCenter, Vector2.zero, new Vector2(740f, 360f));
+            StretchToParent(CreateImage("WindowBackground", window, UiWindowColor).rectTransform, 0f);
+
+            Text titleText = CreateText(titleName, window, titleContent, titleFontSize,
+                titleColor, FontStyle.Bold, TextAnchor.MiddleCenter);
+            SetRect(titleText.rectTransform, AnchorTopCenter, new Vector2(0f, -36f), new Vector2(700f, 72f));
+            AddOutline(titleText.gameObject);
+
+            parts.DetailText = CreateText(detailName, window, detailContent, 26,
+                Color.white, FontStyle.Normal, TextAnchor.MiddleCenter);
+            SetRect(parts.DetailText.rectTransform, AnchorTopCenter, new Vector2(0f, -124f), new Vector2(700f, 80f));
+
+            Button retryButton = CreateButton("RetryButton", window, "RETRY  [R]", RetryButtonColor);
+            SetRect(retryButton.GetComponent<RectTransform>(), AnchorBottomCenter, new Vector2(0f, 36f), new Vector2(320f, 68f));
+            UnityEventTools.AddPersistentListener(retryButton.onClick, gameFlowUI.OnRetryClicked);
+
+            panel.gameObject.SetActive(false);
+            return parts;
+        }
+
+        // =====================================================================
+        // uGUI の部品を作る小さな関数
+        // =====================================================================
+
+        /// <summary>UI 用の空のオブジェクト（RectTransform 付き）を作る。</summary>
+        private static RectTransform CreateUiObject(string name, Transform parent)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.layer = LayerMask.NameToLayer("UI");
             go.transform.SetParent(parent, false);
-            return go;
+            return (RectTransform)go.transform;
+        }
+
+        /// <summary>
+        /// 親の anchor の位置を基準に、位置と大きさを決める。
+        /// pivot も anchor と同じにするので、「左上から右へ 28・下へ 24」のように端からの距離で置ける。
+        /// </summary>
+        private static void SetRect(RectTransform rect, Vector2 anchor, Vector2 anchoredPosition, Vector2 size)
+        {
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            rect.pivot = anchor;
+            rect.anchoredPosition = anchoredPosition;
+            rect.sizeDelta = size;
+        }
+
+        /// <summary>親いっぱいに広げる（padding の分だけ内側に寄せる）。</summary>
+        private static void StretchToParent(RectTransform rect, float padding)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = new Vector2(padding, padding);
+            rect.offsetMax = new Vector2(-padding, -padding);
+        }
+
+        /// <summary>Unity 標準の UI 画像（UISprite）を使った Image を作る。枠が伸びても角が崩れない Sliced にする。</summary>
+        private static Image CreateImage(string name, Transform parent, Color color)
+        {
+            Image image = CreateUiObject(name, parent).gameObject.AddComponent<Image>();
+            image.sprite = s_uiSprite;
+            image.type = Image.Type.Sliced;
+            image.color = color;
+            image.raycastTarget = false; // ボタン以外はクリックを受け取らない
+            return image;
+        }
+
+        /// <summary>Unity 標準フォントの Text を作る。</summary>
+        private static Text CreateText(string name, Transform parent, string content, int fontSize,
+            Color color, FontStyle fontStyle, TextAnchor alignment)
+        {
+            Text text = CreateUiObject(name, parent).gameObject.AddComponent<Text>();
+            text.font = s_uiFont;
+            text.text = content;
+            text.fontSize = fontSize;
+            text.fontStyle = fontStyle;
+            text.color = color;
+            text.alignment = alignment;
+            text.verticalOverflow = VerticalWrapMode.Overflow; // 枠の高さで文字が切れないようにする
+            text.raycastTarget = false;
+            return text;
+        }
+
+        /// <summary>文字のまわりに黒い縁取りと影を付けて、背景の上でも読みやすくする。</summary>
+        private static void AddOutline(GameObject target)
+        {
+            Outline outline = target.AddComponent<Outline>();
+            outline.effectColor = TextOutlineColor;
+            outline.effectDistance = new Vector2(2f, -2f);
+
+            Shadow shadow = target.AddComponent<Shadow>();
+            shadow.effectColor = TextOutlineColor;
+            shadow.effectDistance = new Vector2(2f, -3f);
+        }
+
+        /// <summary>子を左から横に並べる HorizontalLayoutGroup を付ける（子の大きさはそれぞれの sizeDelta のまま）。</summary>
+        private static HorizontalLayoutGroup AddHorizontalLayout(GameObject target, float spacing)
+        {
+            HorizontalLayoutGroup layout = target.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = spacing;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            return layout;
+        }
+
+        /// <summary>
+        /// 表示専用のゲージ（Slider）を作る。Background（空の部分）→ Fill Area → Fill（たまった部分）の形。
+        /// プレイヤーが触って動かせないよう interactable はオフにする。
+        /// </summary>
+        private static Slider CreateGauge(string name, Transform parent, Color fillColor)
+        {
+            RectTransform root = CreateUiObject(name, parent);
+
+            StretchToParent(CreateImage("Background", root, UiGaugeBackgroundColor).rectTransform, 0f);
+
+            RectTransform fillArea = CreateUiObject("Fill Area", root);
+            StretchToParent(fillArea, 0f);
+
+            Image fill = CreateImage("Fill", fillArea, fillColor);
+            StretchToParent(fill.rectTransform, 0f);
+
+            Slider slider = root.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill.rectTransform;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = 1f;
+            slider.interactable = false;
+            slider.transition = Selectable.Transition.None;
+            return slider;
+        }
+
+        /// <summary>重力を反転できるかを色で表すマーク（Image＋矢印の文字）を作る。</summary>
+        private static Image CreateFlipIndicator(string name, Transform parent, string arrow)
+        {
+            Image indicator = CreateImage(name, parent, FlipIndicatorColor);
+            indicator.rectTransform.sizeDelta = new Vector2(44f, 28f);
+
+            Text arrowText = CreateText("Arrow", indicator.transform, arrow, 18,
+                Color.black, FontStyle.Bold, TextAnchor.MiddleCenter);
+            StretchToParent(arrowText.rectTransform, 0f);
+            return indicator;
+        }
+
+        /// <summary>Image＋子の Text でできたボタンを作る。</summary>
+        private static Button CreateButton(string name, Transform parent, string label, Color buttonColor)
+        {
+            Image image = CreateImage(name, parent, buttonColor);
+            image.raycastTarget = true; // ボタンはクリックを受け取る
+
+            Button button = image.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+
+            Text labelText = CreateText("Label", image.transform, label, 26,
+                ButtonLabelColor, FontStyle.Bold, TextAnchor.MiddleCenter);
+            StretchToParent(labelText.rectTransform, 0f);
+            return button;
         }
 
         // =====================================================================

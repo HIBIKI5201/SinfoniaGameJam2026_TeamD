@@ -9,9 +9,12 @@ using UnityEngine;
 namespace GravityGame.Player
 {
     /// <summary>
-    /// プレイヤーの操作（移動・ジャンプ・重力反転・射撃）と被弾を管理する。
+    /// プレイヤーの操作（移動・重力反転・射撃）と被弾を管理する。
+    /// ジャンプは無く、上下の移動・回避は空中でも使える「重力反転」で行う。
+    /// 射撃は、攻撃ボタンを押している間ずっと通常弾を一定間隔で連射する（溜め撃ちは無し）。
     /// 入力は LocalCoopInputHandler、重力は GravityBody2D から受け取る。
     /// HP は InGameManager のチーム共有HPを使い、無敵時間だけはプレイヤーごとに持つ。
+    /// 吸引型機雷などから、短時間の拘束（ApplyStun）と外からの引き寄せ（AddExternalPullVelocity）を受ける。
     /// </summary>
     [RequireComponent(typeof(Rigidbody2D), typeof(GravityBody2D), typeof(LocalCoopInputHandler))]
     public class PlayerController : MonoBehaviour, IDamageable
@@ -50,6 +53,14 @@ namespace GravityGame.Player
         [Tooltip("向きや上下反転に合わせて Scale を変える見た目のルート。未設定なら自分自身。")]
         [SerializeField] private Transform _visualRoot;
 
+        [Header("拘束（吸引型機雷などで動けなくなる）")]
+        [Tooltip("拘束中の見た目の色（RGB だけ使い、アルファは元のまま）。")]
+        [SerializeField] private Color _stunColor = new Color(0.55f, 0.35f, 1f, 1f);
+
+        [Tooltip("拘束中、毎フレーム速度を 0 に近づける割合（0〜1）。1 でピタッと止まる。")]
+        [Range(0f, 1f)]
+        [SerializeField] private float _stunBrakeRate = 0.3f;
+
         [Header("射撃")]
         [Tooltip("弾が出る位置。未設定なら自分の位置。")]
         [SerializeField] private Transform _firePoint;
@@ -72,14 +83,20 @@ namespace GravityGame.Player
         /// <summary>HP が変わったときに呼ばれる。引数は（今の HP, 最大 HP）。</summary>
         public event Action<int, int> OnHpChanged;
 
-        /// <summary>溜めの割合が変わったときに呼ばれる。引数は 0〜1。</summary>
+        /// <summary>
+        /// 溜めの割合が変わったときに呼ばれる。引数は 0〜1。
+        /// 溜め撃ちは廃止したので、開始時に 0 を1回流すだけ（古い UI がつないでいても壊れないように残している）。
+        /// </summary>
         public event Action<float> OnChargeChanged;
 
-        /// <summary>弾を撃ったときに呼ばれる。引数は溜め弾なら true。</summary>
+        /// <summary>弾を撃ったときに呼ばれる。引数は溜め弾なら true（溜め撃ちは廃止したので、いつも false）。</summary>
         public event Action<bool> OnShotFired;
 
         /// <summary>倒れたときに呼ばれる。</summary>
         public event Action<PlayerId> OnDefeated;
+
+        /// <summary>拘束が始まったとき（true）と終わったとき（false）に呼ばれる。</summary>
+        public event Action<bool> OnStunStateChanged;
 
         // ---- 公開プロパティ ----
 
@@ -101,21 +118,14 @@ namespace GravityGame.Player
         /// <summary>地面（床か天井）に立っているなら true。</summary>
         public bool IsGrounded { get; private set; }
 
-        /// <summary>溜めの割合（0〜1）。1 で溜め弾が撃てる。</summary>
-        public float ChargeRatio
-        {
-            get
-            {
-                if (_config.ChargeRequiredTime <= 0f)
-                {
-                    return 1f; // 溜め時間が 0 以下なら、いつでも満タン扱い
-                }
-                return Mathf.Clamp01(_chargeTimer / _config.ChargeRequiredTime);
-            }
-        }
+        /// <summary>溜めの割合（0〜1）。溜め撃ちは廃止したので、いつも 0。</summary>
+        public float ChargeRatio => 0f;
 
-        /// <summary>溜めが完了しているなら true。</summary>
-        public bool IsFullyCharged => _chargeTimer >= _config.ChargeRequiredTime;
+        /// <summary>溜めが完了しているなら true。溜め撃ちは廃止したので、いつも false。</summary>
+        public bool IsFullyCharged => false;
+
+        /// <summary>拘束中（左右に動けない）なら true。</summary>
+        public bool IsStunned => _stunTimer > 0f;
 
         // ---- 内部で使う変数 ----
         private Rigidbody2D _rigidbody;
@@ -124,10 +134,9 @@ namespace GravityGame.Player
         private Collider2D _bodyCollider;
 
         private int _facing = FacingRight; // 向き（FacingRight か FacingLeft）
-        private bool _isJumpRequested;     // Update で押されたジャンプを FixedUpdate で実行する
-        private float _chargeTimer;        // 射撃ボタンを押し続けている時間
         private float _normalFireCooldown; // 通常弾を次に撃てるまでの時間
         private float _invincibleTimer;    // 無敵時間の残り（プレイヤーごと）
+        private float _stunTimer;          // 拘束の残り時間
         private bool _hasWarnedNoBullet;   // 弾プレハブ未設定の警告を出したか
 
         private int _fallbackHp;                    // InGameManager が無いとき（単体テスト）だけ使う HP
@@ -135,10 +144,11 @@ namespace GravityGame.Player
         private bool _isDefeated;                   // もう倒れた処理をしたか（二重に倒れないため）
 
         private Vector2 _tetherPullVelocity;        // 紐（PlayerTether）から渡される引き戻しの速度
+        private Vector2 _externalPullVelocity;      // 機雷などから渡される引き寄せの速度（FixedUpdate で使ったら 0 に戻す）
 
-        private SpriteRenderer[] _visualRenderers;  // 無敵中に点滅させる見た目
-        private float[] _originalAlphas;            // 点滅させる前の、それぞれのアルファ
-        private bool _isBlinking;                   // 今点滅しているか（終わったら元に戻すため）
+        private SpriteRenderer[] _visualRenderers;  // 無敵中に点滅させる・拘束中に色を変える見た目
+        private Color[] _originalColors;            // 色を変える前の、それぞれの色
+        private bool _hasChangedVisualColor;        // 今、見た目の色を変えているか（終わったら元に戻すため）
 
         private readonly List<Collider2D> _groundHits = new List<Collider2D>();
 
@@ -172,12 +182,12 @@ namespace GravityGame.Player
 
             _fallbackHp = _config.MaxHp;
 
-            // 点滅用に、見た目の SpriteRenderer と元のアルファを覚えておく
+            // 点滅・拘束の色変え用に、見た目の SpriteRenderer と元の色を覚えておく
             _visualRenderers = _visualRoot.GetComponentsInChildren<SpriteRenderer>();
-            _originalAlphas = new float[_visualRenderers.Length];
+            _originalColors = new Color[_visualRenderers.Length];
             for (int i = 0; i < _visualRenderers.Length; i++)
             {
-                _originalAlphas[i] = _visualRenderers[i].color.a;
+                _originalColors[i] = _visualRenderers[i].color;
             }
         }
 
@@ -194,6 +204,9 @@ namespace GravityGame.Player
 
             UpdateVisualScale();
             OnHpChanged?.Invoke(CurrentHp, MaxHp);
+
+            // 溜め撃ちは廃止したので、溜めゲージをつないでいる UI には 0 を伝えておく
+            OnChargeChanged?.Invoke(ChargeRatio);
         }
 
         private void OnDisable()
@@ -206,9 +219,10 @@ namespace GravityGame.Player
             }
             _subscribedManager = null;
 
-            // 無効になったら、紐の引き戻しと点滅を止める
+            // 無効になったら、紐・機雷の引き寄せと、点滅・拘束の色を止める
             _tetherPullVelocity = Vector2.zero;
-            RestoreVisualAlpha();
+            _externalPullVelocity = Vector2.zero;
+            RestoreVisualColor();
         }
 
         private void Update()
@@ -219,8 +233,11 @@ namespace GravityGame.Player
                 _invincibleTimer -= Time.deltaTime;
             }
 
-            // 無敵中だけ点滅させる（被弾した本人だけが点滅する）
-            UpdateInvincibleBlink();
+            // 拘束時間を減らす（0 になったら拘束が終わったことを知らせる）
+            UpdateStunTimer();
+
+            // 無敵中は点滅、拘束中は色を変える（本人の見た目だけ）
+            UpdateVisualColor();
 
             // 通常弾のクールタイムを減らす
             if (_normalFireCooldown > 0f)
@@ -230,27 +247,13 @@ namespace GravityGame.Player
 
             if (IsControlLocked())
             {
-                _isJumpRequested = false;
-                ResetCharge();
                 return;
             }
 
-            // 向きの更新
-            if (_input.MoveX > FacingInputThreshold && _facing != FacingRight)
+            // 向きの更新（移動した方向へ弾を撃つ）。拘束中は動けないので向きも変えない
+            if (!IsStunned)
             {
-                _facing = FacingRight;
-                UpdateVisualScale();
-            }
-            else if (_input.MoveX < -FacingInputThreshold && _facing != FacingLeft)
-            {
-                _facing = FacingLeft;
-                UpdateVisualScale();
-            }
-
-            // ジャンプは FixedUpdate で実行する
-            if (_input.WasJumpPressedThisFrame)
-            {
-                _isJumpRequested = true;
+                UpdateFacing();
             }
 
             // 重力反転（1P は上へ、2P は下へだけ）
@@ -269,53 +272,84 @@ namespace GravityGame.Player
             Vector2 velocity = _rigidbody.linearVelocity;
 
             // ---- 左右移動 ----
-            float targetSpeedX = 0f;
-            if (!IsControlLocked())
+            if (IsStunned)
             {
-                targetSpeedX = _input.MoveX * _config.MoveSpeed;
-            }
-
-            if (IsGrounded)
-            {
-                // 地上ではすぐに目標スピードにする
-                velocity.x = targetSpeedX;
+                // 拘束中は左右の入力を無視し、上下左右の速度をだんだん 0 に近づける
+                velocity = Vector2.Lerp(velocity, Vector2.zero, _stunBrakeRate);
             }
             else
             {
-                // 空中では少しだけ滑らかに近づける
-                velocity.x = Mathf.Lerp(velocity.x, targetSpeedX, _config.AirControlRate);
-            }
+                float targetSpeedX = 0f;
+                if (!IsControlLocked())
+                {
+                    targetSpeedX = _input.MoveX * _config.MoveSpeed;
+                }
 
-            // ---- ジャンプ（一段だけ） ----
-            if (_isJumpRequested)
-            {
-                _isJumpRequested = false;
                 if (IsGrounded)
                 {
-                    // 頭上の方向へ跳ぶ（天井に立っているときは下へ跳ぶ）
-                    Vector2 up = _gravityBody.GravityUpDirection;
-                    velocity.y = up.y * _config.JumpForce;
+                    // 地上ではすぐに目標スピードにする
+                    velocity.x = targetSpeedX;
+                }
+                else
+                {
+                    // 空中では少しだけ滑らかに近づける
+                    velocity.x = Mathf.Lerp(velocity.x, targetSpeedX, _config.AirControlRate);
                 }
             }
+
+            // ---- 機雷などによる引き寄せ（紐と同じ足し方。使ったら次のフレームのために 0 に戻す） ----
+            velocity = AddPullVelocity(velocity, _externalPullVelocity);
+            _externalPullVelocity = Vector2.zero;
 
             // ---- 紐（PlayerTether）による引き戻し ----
             if (!IsControlLocked())
             {
-                // 左右は毎フレーム目標スピードで上書きされるので、そのまま引き戻し速度を足す
-                velocity.x += _tetherPullVelocity.x;
-
-                // 上下は毎フレーム足すと加速し続けるため、引っ張る向きに対して最低でもその速度になるようにする
-                if (_tetherPullVelocity.y > 0f)
-                {
-                    velocity.y = Mathf.Max(velocity.y, _tetherPullVelocity.y);
-                }
-                else if (_tetherPullVelocity.y < 0f)
-                {
-                    velocity.y = Mathf.Min(velocity.y, _tetherPullVelocity.y);
-                }
+                velocity = AddPullVelocity(velocity, _tetherPullVelocity);
             }
 
             _rigidbody.linearVelocity = velocity;
+        }
+
+        /// <summary>
+        /// 引っ張られる速度（紐・機雷）を今の速度に足して返す。
+        /// 左右は毎フレーム目標スピードで上書きされるので、そのまま足す。
+        /// 上下は毎フレーム足すと加速し続けるため、引っ張る向きに対して最低でもその速度になるようにする。
+        /// </summary>
+        /// <param name="velocity">今の速度。</param>
+        /// <param name="pullVelocity">引っ張られる速度。</param>
+        /// <returns>引っ張りを足した後の速度。</returns>
+        private static Vector2 AddPullVelocity(Vector2 velocity, Vector2 pullVelocity)
+        {
+            velocity.x += pullVelocity.x;
+
+            if (pullVelocity.y > 0f)
+            {
+                velocity.y = Mathf.Max(velocity.y, pullVelocity.y);
+            }
+            else if (pullVelocity.y < 0f)
+            {
+                velocity.y = Mathf.Min(velocity.y, pullVelocity.y);
+            }
+            return velocity;
+        }
+
+        // =====================================================================
+        // 移動の向き
+        // =====================================================================
+
+        /// <summary>左右の入力に合わせて向き（弾を撃つ方向）を変える。</summary>
+        private void UpdateFacing()
+        {
+            if (_input.MoveX > FacingInputThreshold && _facing != FacingRight)
+            {
+                _facing = FacingRight;
+                UpdateVisualScale();
+            }
+            else if (_input.MoveX < -FacingInputThreshold && _facing != FacingLeft)
+            {
+                _facing = FacingLeft;
+                UpdateVisualScale();
+            }
         }
 
         // =====================================================================
@@ -323,44 +357,23 @@ namespace GravityGame.Player
         // =====================================================================
 
         /// <summary>
-        /// 射撃の処理。押した瞬間に通常弾、押し続けて離すと溜め弾。
+        /// 射撃の処理。攻撃ボタンを押している間、通常弾を NormalFireInterval ごとに撃ち続ける。
+        /// 地上でも空中でも、重力反転の途中でも撃てる。向いている方向（_facing）へ撃つ。
         /// </summary>
         private void UpdateShooting()
         {
-            // 押している間は溜める
-            if (_input.IsFireHeld)
+            // 押した瞬間も、押し続けている間も、クールタイムが明けるたびに通常弾を撃つ
+            if (_input.IsFireHeld && _normalFireCooldown <= 0f)
             {
-                float previousRatio = ChargeRatio;
-                _chargeTimer += Time.deltaTime;
-                if (!Mathf.Approximately(previousRatio, ChargeRatio))
-                {
-                    OnChargeChanged?.Invoke(ChargeRatio);
-                }
-            }
-
-            // 押した瞬間に通常弾（タップ撃ち）
-            if (_input.WasFirePressedThisFrame && _normalFireCooldown <= 0f)
-            {
-                Shoot(false);
+                Shoot();
                 _normalFireCooldown = _config.NormalFireInterval;
-            }
-
-            // 離した瞬間、溜めが完了していれば溜め弾
-            if (_input.WasFireReleasedThisFrame)
-            {
-                if (IsFullyCharged)
-                {
-                    Shoot(true);
-                }
-                ResetCharge();
             }
         }
 
         /// <summary>
-        /// 弾を1発撃つ。
+        /// 通常弾を1発撃つ。
         /// </summary>
-        /// <param name="isCharged">溜め弾なら true。</param>
-        private void Shoot(bool isCharged)
+        private void Shoot()
         {
             if (_bulletPrefab == null)
             {
@@ -373,28 +386,70 @@ namespace GravityGame.Player
                 return;
             }
 
-            float speed = isCharged ? _config.ChargeBulletSpeed : _config.NormalBulletSpeed;
-            int damage = isCharged ? _config.ChargeDamage : _config.NormalDamage;
+            // 溜め弾は廃止したので、いつも通常弾として撃つ（溜め弾かどうかの引数は false）
             Vector2 direction = new Vector2(_facing, 0f);
 
             PlayerBullet bullet = Instantiate(_bulletPrefab, _firePoint.position, Quaternion.identity);
-            if (isCharged)
-            {
-                bullet.transform.localScale *= _config.ChargeBulletScale;
-            }
-            bullet.Initialize(direction, speed, damage, isCharged, gameObject);
+            bullet.Initialize(direction, _config.NormalBulletSpeed, _config.NormalDamage, false, gameObject);
 
-            OnShotFired?.Invoke(isCharged);
+            OnShotFired?.Invoke(false);
         }
 
-        /// <summary>溜めをリセットする。</summary>
-        private void ResetCharge()
+        // =====================================================================
+        // 拘束・引き寄せ（吸引型機雷などから呼ばれる）
+        // =====================================================================
+
+        /// <summary>
+        /// 短い時間、拘束する（左右に動けなくなり、速度もだんだん止まる）。
+        /// すでに拘束中なら、残り時間が長いほうを使う。
+        /// </summary>
+        /// <param name="duration">拘束する秒数。</param>
+        public void ApplyStun(float duration)
         {
-            if (_chargeTimer > 0f)
+            if (!IsAlive || duration <= 0f)
             {
-                _chargeTimer = 0f;
-                OnChargeChanged?.Invoke(0f);
+                return;
             }
+
+            bool wasStunned = IsStunned;
+            _stunTimer = Mathf.Max(_stunTimer, duration);
+
+            if (!wasStunned)
+            {
+                OnStunStateChanged?.Invoke(true);
+            }
+        }
+
+        /// <summary>
+        /// 外から引き寄せる速度を足す（吸引型機雷など）。
+        /// 次の FixedUpdate で移動の速度に足し、使ったら 0 に戻る。毎フレーム呼んで引っ張り続ける。
+        /// </summary>
+        /// <param name="velocity">引き寄せる速度。</param>
+        public void AddExternalPullVelocity(Vector2 velocity)
+        {
+            _externalPullVelocity += velocity;
+        }
+
+        /// <summary>拘束の残り時間を減らし、0 になったら拘束が終わったことを知らせる。</summary>
+        private void UpdateStunTimer()
+        {
+            if (!IsStunned)
+            {
+                return;
+            }
+
+            _stunTimer -= Time.deltaTime;
+            if (!IsStunned)
+            {
+                EndStun();
+            }
+        }
+
+        /// <summary>拘束を終わらせる。</summary>
+        private void EndStun()
+        {
+            _stunTimer = 0f;
+            OnStunStateChanged?.Invoke(false);
         }
 
         // =====================================================================
@@ -461,32 +516,40 @@ namespace GravityGame.Player
         private void Defeat()
         {
             _isDefeated = true;
-            ResetCharge();
+            if (IsStunned)
+            {
+                EndStun();
+            }
             OnDefeated?.Invoke(_playerId);
         }
 
         /// <summary>
-        /// 無敵中は見た目を点滅させ、無敵が終わったら元のアルファに戻す。
+        /// 見た目の色を更新する。
+        /// 無敵中は点滅（アルファを薄くする）、拘束中は拘束色にする。どちらでもなくなったら元の色に戻す。
         /// </summary>
-        private void UpdateInvincibleBlink()
+        private void UpdateVisualColor()
         {
             if (_visualRenderers.Length == 0)
             {
                 return;
             }
 
-            if (!IsInvincible)
+            if (!IsInvincible && !IsStunned)
             {
-                if (_isBlinking)
+                if (_hasChangedVisualColor)
                 {
-                    RestoreVisualAlpha();
+                    RestoreVisualColor();
                 }
                 return;
             }
 
             // 残り時間を InvincibleBlinkInterval で区切り、偶数番目は普通・奇数番目は薄くする
-            int blinkStep = Mathf.FloorToInt(_invincibleTimer / InvincibleBlinkInterval);
-            bool isFaded = blinkStep % BlinkPatternCount != 0;
+            bool isFaded = false;
+            if (IsInvincible)
+            {
+                int blinkStep = Mathf.FloorToInt(_invincibleTimer / InvincibleBlinkInterval);
+                isFaded = blinkStep % BlinkPatternCount != 0;
+            }
 
             for (int i = 0; i < _visualRenderers.Length; i++)
             {
@@ -494,15 +557,16 @@ namespace GravityGame.Player
                 {
                     continue;
                 }
-                Color color = _visualRenderers[i].color;
-                color.a = isFaded ? InvincibleBlinkAlpha : _originalAlphas[i];
+                // 色（RGB）は拘束中なら拘束色、アルファは点滅中なら薄く
+                Color color = IsStunned ? _stunColor : _originalColors[i];
+                color.a = isFaded ? InvincibleBlinkAlpha : _originalColors[i].a;
                 _visualRenderers[i].color = color;
             }
-            _isBlinking = true;
+            _hasChangedVisualColor = true;
         }
 
-        /// <summary>点滅で変えたアルファを元に戻す。</summary>
-        private void RestoreVisualAlpha()
+        /// <summary>点滅・拘束で変えた色を元に戻す。</summary>
+        private void RestoreVisualColor()
         {
             if (_visualRenderers == null)
             {
@@ -515,11 +579,9 @@ namespace GravityGame.Player
                 {
                     continue;
                 }
-                Color color = _visualRenderers[i].color;
-                color.a = _originalAlphas[i];
-                _visualRenderers[i].color = color;
+                _visualRenderers[i].color = _originalColors[i];
             }
-            _isBlinking = false;
+            _hasChangedVisualColor = false;
         }
 
         // =====================================================================

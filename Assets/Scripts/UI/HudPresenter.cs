@@ -10,7 +10,7 @@ namespace GravityGame.UI
     /// <summary>
     /// HUD の Presenter（MVP の P）。
     /// ゲーム内のイベント（チーム共有HP・重力・ボス・ステート）を受け取って HudModel を更新し、
-    /// HudModel の変化を UI（Slider / Image / TMP_Text / GameObject）に反映する。
+    /// HudModel の変化を UI（Slider / Image / TMP_Text / Text / GameObject）に反映する。
     /// UI パーツはどれも任意。未設定のパーツは更新をスキップする。
     /// </summary>
     public class HudPresenter : MonoBehaviour
@@ -20,8 +20,8 @@ namespace GravityGame.UI
         private const float GaugeFull = 1f;
 
         // 重力の向きを表示する文字
-        private const string GravityDownLabel = "GRAVITY: DOWN";
-        private const string GravityUpLabel = "GRAVITY: UP";
+        private const string GravityDownLabel = "GRAVITY ↓";
+        private const string GravityUpLabel = "GRAVITY ↑";
 
         // 反転できる・できないマークの色の初期値（RGBA、0〜1）
         private static readonly Color DefaultReadyColor = new Color(0.3f, 1f, 0.4f, 1f);
@@ -38,6 +38,12 @@ namespace GravityGame.UI
         [Tooltip("チーム共有の HP の文字（例：6 / 6）。")]
         [SerializeField] private TMP_Text _teamHpText;
 
+        [Tooltip("チーム共有の HP をアイコンの個数で表示する部品（任意）。")]
+        [SerializeField] private HealthIconView _teamHealthIcons;
+
+        [Tooltip("チーム共有の HP の文字（標準の Text 版・任意）。")]
+        [SerializeField] private Text _teamHpLegacyText;
+
         [Header("重力")]
         [Tooltip("重力反転のクールタイムゲージ（Slider 版）。反転できるとき 1（満タン）になる。")]
         [SerializeField] private Slider _gravityCooldownSlider;
@@ -47,6 +53,18 @@ namespace GravityGame.UI
 
         [Tooltip("今の重力の向きを表示する文字。")]
         [SerializeField] private TMP_Text _gravityDirectionText;
+
+        [Tooltip("今の重力の向きを表示する文字（標準の Text 版・任意）。")]
+        [SerializeField] private Text _gravityDirectionLegacyText;
+
+        [Tooltip("今の重力の向きを示すアイコン（任意）。下の 2 つのイラストが未設定なら、上下反転で向きを表す。")]
+        [SerializeField] private Image _gravityDirectionIcon;
+
+        [Tooltip("下向き重力のときのイラスト（任意）。")]
+        [SerializeField] private Sprite _gravityDownSprite;
+
+        [Tooltip("上向き重力のときのイラスト（任意）。")]
+        [SerializeField] private Sprite _gravityUpSprite;
 
         [Tooltip("1P の「上へ反転できる」マーク。色が変わる。")]
         [SerializeField] private Image _flipUpIndicator;
@@ -67,7 +85,7 @@ namespace GravityGame.UI
         [SerializeField] private Color _notReadyColor = DefaultNotReadyColor;
 
         [Header("ボスの HP")]
-        [Tooltip("ボスの HP バー全体（ボス戦中だけ表示する）。")]
+        [Tooltip("ボスの HP バー全体（ボス戦中だけ表示する。設定により追跡中も表示）。")]
         [SerializeField] private GameObject _bossHpRoot;
 
         [Tooltip("ボスの HP バー。")]
@@ -75,6 +93,12 @@ namespace GravityGame.UI
 
         [Tooltip("ボスの HP の文字。")]
         [SerializeField] private TMP_Text _bossHpText;
+
+        [Tooltip("ボスの HP の文字（標準の Text 版・任意）。")]
+        [SerializeField] private Text _bossHpLegacyText;
+
+        [Tooltip("ボスが逃げている間（追跡パート）も HP バーを表示するか。")]
+        [SerializeField] private bool _shouldShowBossHpInChase = true;
 
         [Header("ボスの見失い警告")]
         [Tooltip("「ボスを見失いそう！」の警告パネル（画面外にいる間だけ表示する）。")]
@@ -217,7 +241,7 @@ namespace GravityGame.UI
         {
             if (_bossController != null)
             {
-                Model.SetBossHp(_bossController.CurrentHp, _bossController.MaxHp, IsBossBattle(_bossController.CurrentPhase));
+                Model.SetBossHp(_bossController.CurrentHp, _bossController.MaxHp, ShouldShowBossHp(_bossController.CurrentPhase));
                 Model.SetBossLostWarning(_bossController.LostProgressNormalized, _bossController.IsLostWarningActive);
             }
             InGameManager manager = InGameManager.Instance;
@@ -244,7 +268,7 @@ namespace GravityGame.UI
 
         private void HandleBossPhaseChanged(BossPhase previousPhase, BossPhase nextPhase)
         {
-            Model.SetBossHp(_bossController.CurrentHp, _bossController.MaxHp, IsBossBattle(nextPhase));
+            Model.SetBossHp(_bossController.CurrentHp, _bossController.MaxHp, ShouldShowBossHp(nextPhase));
         }
 
         private void HandleBossLostProgressChanged(float progress)
@@ -263,9 +287,9 @@ namespace GravityGame.UI
         }
 
         /// <summary>ボスの HP バーを表示するフェーズなら true。</summary>
-        private static bool IsBossBattle(BossPhase phase)
+        private bool ShouldShowBossHp(BossPhase phase)
         {
-            return phase == BossPhase.Battle;
+            return phase == BossPhase.Battle || (_shouldShowBossHpInChase && phase == BossPhase.Chase);
         }
 
         // =====================================================================
@@ -276,6 +300,12 @@ namespace GravityGame.UI
         {
             SetSlider(_teamHpSlider, Model.TeamHpNormalized);
             SetText(_teamHpText, $"{hp} / {maxHp}");
+            SetLegacyText(_teamHpLegacyText, $"{hp} / {maxHp}");
+
+            if (_teamHealthIcons != null)
+            {
+                _teamHealthIcons.SetHealth(hp, maxHp);
+            }
         }
 
         private void RefreshGravity(GravityDirection direction, float cooldownNormalized, bool canFlipUp, bool canFlipDown)
@@ -288,7 +318,11 @@ namespace GravityGame.UI
                 _gravityCooldownFillImage.fillAmount = charge;
             }
 
-            SetText(_gravityDirectionText, direction == GravityDirection.Down ? GravityDownLabel : GravityUpLabel);
+            bool isDown = direction == GravityDirection.Down;
+            string directionLabel = isDown ? GravityDownLabel : GravityUpLabel;
+            SetText(_gravityDirectionText, directionLabel);
+            SetLegacyText(_gravityDirectionLegacyText, directionLabel);
+            RefreshGravityIcon(isDown);
 
             if (_flipUpIndicator != null)
             {
@@ -307,6 +341,33 @@ namespace GravityGame.UI
             SetActive(_bossHpRoot, isVisible);
             SetSlider(_bossHpSlider, Model.BossHpNormalized);
             SetText(_bossHpText, $"{hp} / {maxHp}");
+            SetLegacyText(_bossHpLegacyText, $"BOSS  {hp} / {maxHp}");
+        }
+
+        /// <summary>
+        /// 重力の向きのアイコンを切り替える。
+        /// 上下それぞれのイラストがあれば差し替え、なければアイコンを上下反転して向きを表す。
+        /// </summary>
+        private void RefreshGravityIcon(bool isDown)
+        {
+            if (_gravityDirectionIcon == null)
+            {
+                return;
+            }
+
+            Sprite directionSprite = isDown ? _gravityDownSprite : _gravityUpSprite;
+            if (directionSprite != null)
+            {
+                _gravityDirectionIcon.sprite = directionSprite;
+                return;
+            }
+
+            // イラストが無いときは、Y の拡大率の符号で上下を表す（下向き = +、上向き = -）
+            RectTransform iconTransform = _gravityDirectionIcon.rectTransform;
+            Vector3 scale = iconTransform.localScale;
+            float sizeY = Mathf.Abs(scale.y);
+            scale.y = isDown ? sizeY : -sizeY;
+            iconTransform.localScale = scale;
         }
 
         private void RefreshBossLostWarning(float progress, bool isWarning)
@@ -335,6 +396,14 @@ namespace GravityGame.UI
         }
 
         private static void SetText(TMP_Text text, string value)
+        {
+            if (text != null)
+            {
+                text.text = value;
+            }
+        }
+
+        private static void SetLegacyText(Text text, string value)
         {
             if (text != null)
             {
