@@ -18,6 +18,7 @@ namespace GravityGame.Mock
     /// <summary>
     /// テストプレイ用の簡易 HUD。Canvas を使わず OnGUI だけで表示するので、素材がなくても動く。
     /// タイトル → 追跡 → ボス戦 → クリア / ゲームオーバー の画面をまとめて表示する。
+    /// 飛行敵の撃墜数と、敵の弾を撃ち落とした数（迎撃）も数えて表示する。
     /// R キーでシーンを最初からやり直せる。
     /// </summary>
     public class MockPlayHud : MonoBehaviour
@@ -60,6 +61,10 @@ namespace GravityGame.Mock
         // 0〜1 の割合を「%」で表示するための倍率
         private const float PercentScale = 100f;
 
+        // 中央パネルの下に、警告やボス HP バーを並べるときの最初の高さと、部品どうしのすき間
+        private const float BelowCenterPanelY = 176f;
+        private const float StackSpacing = 8f;
+
         [Header("プレイヤー")]
         [SerializeField] private PlayerController _player1;
         [SerializeField] private PlayerController _player2;
@@ -78,7 +83,8 @@ namespace GravityGame.Mock
         [Tooltip("MULTI CRUSH を見張る箱。")]
         [SerializeField] private GravityCrate[] _crates;
 
-        private int _defeatedEnemies;     // 倒した敵の数（置いてあった敵も、後から出てきた敵も数える）
+        private int _defeatedEnemies;     // 倒した敵の数（置いてあった敵も、後から出てきた敵も、飛行敵も数える）
+        private int _interceptedProjectiles; // 撃ち落とした敵の弾の数（迎撃）
 
         private int _multiCrushCount;     // 最後の MULTI CRUSH で潰した数
         private float _multiCrushTimer;   // MULTI CRUSH の表示の残り時間
@@ -110,6 +116,8 @@ namespace GravityGame.Mock
 
             // static イベントなので、シーンに最初から居た敵も、後から生まれた敵もまとめて受け取れる
             EnemyController.OnAnyEnemyDefeated += HandleEnemyDefeated;
+            FlyingShooterEnemy.OnAnyFlyingEnemyDefeated += HandleFlyingEnemyDefeated;
+            BossProjectile.OnAnyProjectileDestroyed += HandleProjectileDestroyed;
         }
 
         private void OnDisable()
@@ -127,6 +135,8 @@ namespace GravityGame.Mock
             }
 
             EnemyController.OnAnyEnemyDefeated -= HandleEnemyDefeated;
+            FlyingShooterEnemy.OnAnyFlyingEnemyDefeated -= HandleFlyingEnemyDefeated;
+            BossProjectile.OnAnyProjectileDestroyed -= HandleProjectileDestroyed;
         }
 
         private void Update()
@@ -186,6 +196,22 @@ namespace GravityGame.Mock
             {
                 _lastDefeatMessage = "SHOT! 撃ち倒した！";
             }
+            _lastDefeatTimer = LastDefeatMessageDuration;
+        }
+
+        /// <summary>どこかの飛行敵が撃ち落とされたとき。</summary>
+        private void HandleFlyingEnemyDefeated(FlyingShooterEnemy enemy)
+        {
+            _defeatedEnemies++;
+            _lastDefeatMessage = "AIR SHOT! 飛行敵を撃墜！";
+            _lastDefeatTimer = LastDefeatMessageDuration;
+        }
+
+        /// <summary>敵の弾を撃ち落としたとき。</summary>
+        private void HandleProjectileDestroyed(BossProjectile projectile)
+        {
+            _interceptedProjectiles++;
+            _lastDefeatMessage = "INTERCEPT! 弾を撃ち落とした！";
             _lastDefeatTimer = LastDefeatMessageDuration;
         }
 
@@ -326,22 +352,26 @@ namespace GravityGame.Mock
             isWarning = _bossController != null && _bossController.IsLostWarningActive;
         }
 
-        /// <summary>ボスの HP バーを出すなら true。HP と最大 HP も返す。</summary>
+        /// <summary>
+        /// ボスの HP バーを出すなら true。HP と最大 HP も返す。
+        /// 逃走中（Chase）から撃って削れていることが分かるように、逃走中もボス戦中も表示する。
+        /// </summary>
         private bool GetBossHpState(out int hp, out int maxHp)
         {
             HudModel model = GetModel();
-            bool isBattle = _bossController != null && _bossController.CurrentPhase == BossPhase.Battle;
+            bool isBossActive = _bossController != null &&
+                (_bossController.CurrentPhase == BossPhase.Chase || _bossController.CurrentPhase == BossPhase.Battle);
 
             if (model != null)
             {
                 hp = model.BossHp;
                 maxHp = model.BossMaxHp;
-                return model.IsBossHpVisible || isBattle;
+                return model.IsBossHpVisible || isBossActive;
             }
 
             hp = _bossController != null ? _bossController.CurrentHp : 0;
             maxHp = _bossController != null ? _bossController.MaxHp : 0;
-            return isBattle;
+            return isBossActive;
         }
 
         // =====================================================================
@@ -389,12 +419,12 @@ namespace GravityGame.Mock
             if (IsSharedFireMode())
             {
                 guideText = "1P: A/D移動 Space/Wジャンプ Q/E重力↑  |  " +
-                    "2P: ←/→移動 Space/↑ジャンプ /・RCtrl重力↓  |  共通射撃(長押し溜め): F/Shift/Enter  |  R: リセット";
+                    "2P: ←/→移動 Space/↑ジャンプ /・RCtrl重力↓  |  共通射撃(長押しで2人同時に連射): F/Shift/Enter  |  R: リセット";
             }
             else
             {
-                guideText = "1P: A/D移動 Space/Wジャンプ F/LShift射撃 Q/E重力↑  |  " +
-                    "2P: ←/→移動 Space/↑ジャンプ Enter/RShift射撃 /・RCtrl重力↓  |  R: リセット";
+                guideText = "1P: A/D移動 Space/Wジャンプ F/LShift長押し連射 Q/E重力↑  |  " +
+                    "2P: ←/→移動 Space/↑ジャンプ Enter/RShift長押し連射 /・RCtrl重力↓  |  R: リセット";
             }
             GUI.Label(guideRect, guideText, _centerStyle);
 
@@ -426,15 +456,18 @@ namespace GravityGame.Mock
         {
             DrawOverlay(width, height);
 
-            Rect box = new Rect(width * 0.5f - 300f, height * 0.5f - 150f, 600f, 280f);
+            Rect box = new Rect(width * 0.5f - 320f, height * 0.5f - 160f, 640f, 310f);
             DrawDarkBox(box);
 
             GUI.Label(new Rect(box.x, box.y + 25f, box.width, 60f), "GRAVITY CHASE - MOCK", _titleStyle);
-            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f), "逃げるボスを重力操作で追い詰めろ！", _centerStyle);
+            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f),
+                "攻撃ボタン長押しで連射！2人同時ショットで逃げるボスを削れ！", _centerStyle);
             GUI.Label(new Rect(box.x, box.y + 125f, box.width, 30f),
-                "箱や瓦礫を重力で落として、敵とボスを押し潰そう", _centerStyle);
+                "空飛ぶ敵を撃ち落とし、光る弾は撃ち返して迎撃しよう", _centerStyle);
+            GUI.Label(new Rect(box.x, box.y + 155f, box.width, 30f),
+                "重力反転で天井へ逃げて弾幕をかわし、箱で押し潰すのも有効", _centerStyle);
 
-            Rect buttonRect = new Rect(box.x + box.width * 0.5f - 150f, box.y + 185f, 300f, 60f);
+            Rect buttonRect = new Rect(box.x + box.width * 0.5f - 150f, box.y + 215f, 300f, 60f);
             if (GUI.Button(buttonRect, "START  [Space / Enter]", _buttonStyle))
             {
                 StartGame();
@@ -453,33 +486,54 @@ namespace GravityGame.Mock
             DrawPlayerPanel(new Rect(width - 240f, 10f, 230f, 100f), "2P", _player2, "重力↓ OK", canFlipDown,
                 Player2Color);
 
-            // ---- 中央上：チームHP・重力・撃破数・ステート ----
+            // ---- 右上（2P の下）：撃破数・迎撃数 ----
+            DrawStatsPanel(new Rect(width - 240f, 116f, 230f, 56f));
+
+            // ---- 中央上：チームHP・重力・ステート ----
             DrawCenterPanel(new Rect(width * 0.5f - 170f, 10f, 340f, 156f), directionText, cooldown, state);
 
-            // ---- ボスを見失いそうな警告（追跡中だけ。中央パネルの下に出す） ----
+            // ここから下は、中央パネルの下に上から順番に積んで並べる（出ていない部品の分は詰める）
+            float nextY = BelowCenterPanelY;
+
+            // ---- ボスを見失いそうな警告（追跡中だけ） ----
             if (state == GameState.Chase)
             {
                 GetBossLostState(out float lostProgress, out bool isLostWarning);
                 if (isLostWarning || lostProgress > BossLostVisibleThreshold)
                 {
-                    DrawBossLostWarning(new Rect(width * 0.5f - 260f, 176f, 520f, 64f), lostProgress);
+                    Rect warningRect = new Rect(width * 0.5f - 260f, nextY, 520f, 64f);
+                    DrawBossLostWarning(warningRect, lostProgress);
+                    nextY += warningRect.height + StackSpacing;
                 }
             }
 
-            // ---- MULTI CRUSH の表示（見失い警告の下に出す） ----
-            if (_multiCrushTimer > 0f)
-            {
-                Rect bannerRect = new Rect(width * 0.5f - 220f, 250f, 440f, 60f);
-                GUI.Box(bannerRect, GUIContent.none);
-                GUI.Label(bannerRect, $"MULTI CRUSH x{_multiCrushCount}!", _bannerStyle);
-            }
-
-            // ---- ボスの HP バー（ボス戦中だけ。操作説明の上に出す） ----
+            // ---- ボスの HP バー（追跡中もボス戦中も出す。見失い警告の下） ----
             bool isPlaying = state == GameState.Chase || state == GameState.Boss;
             if (isPlaying && GetBossHpState(out int bossHp, out int bossMaxHp))
             {
-                DrawBossHpBar(new Rect(width * 0.5f - 320f, height - 100f, 640f, 52f), bossHp, bossMaxHp);
+                Rect bossHpRect = new Rect(width * 0.5f - 260f, nextY, 520f, 52f);
+                DrawBossHpBar(bossHpRect, bossHp, bossMaxHp);
+                nextY += bossHpRect.height + StackSpacing;
             }
+
+            // ---- MULTI CRUSH の表示（いちばん下に出す） ----
+            if (_multiCrushTimer > 0f)
+            {
+                Rect bannerRect = new Rect(width * 0.5f - 220f, nextY, 440f, 60f);
+                GUI.Box(bannerRect, GUIContent.none);
+                GUI.Label(bannerRect, $"MULTI CRUSH x{_multiCrushCount}!", _bannerStyle);
+            }
+        }
+
+        /// <summary>撃破数と迎撃数（敵の弾を撃ち落とした数）の表示。</summary>
+        private void DrawStatsPanel(Rect area)
+        {
+            GUI.Box(area, GUIContent.none);
+
+            float x = area.x + 10f;
+            float innerWidth = area.width - 20f;
+            GUI.Label(new Rect(x, area.y + 4f, innerWidth, 24f), $"撃破: {_defeatedEnemies} 体", _labelStyle);
+            GUI.Label(new Rect(x, area.y + 28f, innerWidth, 24f), $"迎撃: {_interceptedProjectiles} 発", _labelStyle);
         }
 
         /// <summary>クリア画面。</summary>
@@ -495,7 +549,8 @@ namespace GravityGame.Mock
             GUI.Label(new Rect(box.x, box.y + 25f, box.width, 60f), "STAGE CLEAR! ボス撃破！", _titleStyle);
             GUI.color = oldColor;
 
-            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f), $"倒した敵: {_defeatedEnemies} 体", _centerStyle);
+            GUI.Label(new Rect(box.x, box.y + 95f, box.width, 30f),
+                $"倒した敵: {_defeatedEnemies} 体   撃ち落とした弾: {_interceptedProjectiles} 発", _centerStyle);
 
             DrawRetryButton(new Rect(box.x + box.width * 0.5f - 120f, box.y + 145f, 240f, 56f));
         }
@@ -578,7 +633,7 @@ namespace GravityGame.Mock
             GUI.color = oldColor;
         }
 
-        /// <summary>中央上の表示（チームHP・重力の向き・クールタイム・ステート・撃破数）。</summary>
+        /// <summary>中央上の表示（チームHP・重力の向き・クールタイム・ステート・最後に倒した方法）。</summary>
         private void DrawCenterPanel(Rect area, string directionText, float cooldown, GameState state)
         {
             GUI.Box(area, GUIContent.none);
@@ -604,8 +659,8 @@ namespace GravityGame.Mock
             GUI.Label(new Rect(x, y + 26f, 80f, 22f), "Cooldown", _labelStyle);
             DrawBar(new Rect(x + 85f, y + 31f, innerWidth - 85f, 14f), cooldown, CooldownBarColor);
 
-            // ステートと撃破数
-            GUI.Label(new Rect(x, y + 50f, innerWidth, 24f), $"State: {state}   撃破: {_defeatedEnemies}", _centerStyle);
+            // ステート（撃破数・迎撃数は右上の統計に出す）
+            GUI.Label(new Rect(x, y + 50f, innerWidth, 24f), $"State: {state}", _centerStyle);
 
             // 最後に倒した方法
             if (_lastDefeatTimer > 0f)
