@@ -1,0 +1,44 @@
+using UnityEngine;
+
+namespace GravityGame.Data
+{
+    /// <summary>
+    /// ボスの調整値。
+    /// </summary>
+    [CreateAssetMenu(fileName = "BossConfig", menuName = "GravityGame/Boss Config")]
+    public class BossConfig : ScriptableObject
+    {
+        [Header("体力")]
+        [Tooltip("ボスの最大HP。")]
+        [SerializeField] private int _maxHp = 60;
+
+        [Header("追跡パート")]
+        [Tooltip("逃げるときの移動スピード。")]
+        [SerializeField] private float _chaseMoveSpeed = 4.5f;
+
+        [Tooltip("ボスが画面から消えてから、見失った（ゲームオーバー）になるまでの秒数。")]
+        [SerializeField] private float _bossLostTimeout = 6.0f;
+
+        [Header("攻撃")]
+        [Tooltip("敵や瓦礫を生み出す間隔（秒）。")]
+        [SerializeField] private float _spawnInterval = 3.5f;
+
+        [Tooltip("攻撃する間隔（秒）。")]
+        [SerializeField] private float _attackInterval = 2.5f;
+
+        /// <summary>ボスの最大HP。</summary>
+        public int MaxHp => _maxHp;
+
+        /// <summary>逃げるときの移動スピード。</summary>
+        public float ChaseMoveSpeed => _chaseMoveSpeed;
+
+        /// <summary>ボスが画面から消えてから、見失った（ゲームオーバー）になるまでの秒数。</summary>
+        public float BossLostTimeout => _bossLostTimeout;
+
+        /// <summary>敵や瓦礫を生み出す間隔（秒）。</summary>
+        public float SpawnInterval => _spawnInterval;
+
+        /// <summary>攻撃する間隔（秒）。</summary>
+        public float AttackInterval => _attackInterval;
+    }
+}
