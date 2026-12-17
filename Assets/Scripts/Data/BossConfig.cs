@@ -16,8 +16,14 @@ namespace GravityGame.Data
         [Tooltip("逃げるときの移動スピード。")]
         [SerializeField] private float _chaseMoveSpeed = 4.5f;
 
-        [Tooltip("ボスが画面から消えてから、見失った（ゲームオーバー）になるまでの秒数。")]
-        [SerializeField] private float _bossLostTimeout = 6.0f;
+        // PrefabCatalogBuilder ??????????????????
+        [SerializeField, HideInInspector] private float _bossLostTimeout;
+
+        [SerializeField, Min(0f)] private float _escapeDistance = 7f;
+        [SerializeField, Min(0f)] private float _edgeInset = 1.5f;
+
+        public float EscapeDistance => _escapeDistance;
+        public float EdgeInset => _edgeInset;
 
         [Header("攻撃")]
         [Tooltip("敵や瓦礫を生み出す間隔（秒）。")]
@@ -39,8 +45,6 @@ namespace GravityGame.Data
         public float GetChaseSpeed(float lead) =>
             _chaseMoveSpeed * Mathf.Max(0f, _distanceMultiplier.Evaluate(lead));
 
-        /// <summary>ボスが画面から消えてから、見失った（ゲームオーバー）になるまでの秒数。</summary>
-        public float BossLostTimeout => _bossLostTimeout;
 
         /// <summary>敵や瓦礫を生み出す間隔（秒）。</summary>
         public float SpawnInterval => _spawnInterval;

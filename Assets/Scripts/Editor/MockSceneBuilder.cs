@@ -140,9 +140,6 @@ namespace GravityGame.Editor
         private static readonly Color GravityCooldownColor = new Color32(0xA8, 0x78, 0xFF, 0xFF); // #A878FF 紫
         private static readonly Color BossHpFrameColor = new Color(0.08f, 0.04f, 0.1f, 0.85f);
         private static readonly Color BossHpFillColor = new Color32(0xF2, 0x26, 0x8C, 0xFF);      // #F2268C マゼンタ
-        private static readonly Color WarningBackgroundColor = new Color(0.35f, 0.02f, 0.02f, 0.75f); // 赤黒
-        private static readonly Color WarningTextColor = new Color32(0xFF, 0x66, 0x22, 0xFF);     // #FF6622 警告オレンジ
-        private static readonly Color WarningGaugeColor = new Color32(0xFF, 0x59, 0x1A, 0xFF);    // #FF591A 警告オレンジ
         private static readonly Color StatsInterceptedColor = new Color(0.6f, 0.95f, 1f);          // ライトシアン
         private static readonly Color BannerTextColor = new Color32(0xFF, 0xD9, 0x33, 0xFF);      // #FFD933 黄色
         private static readonly Color ConceptTextColor = new Color(0.7f, 0.9f, 1f);                // 薄い水色
@@ -371,7 +368,6 @@ namespace GravityGame.Editor
             // 連射が速くなったので、逃走中から撃ち続けてボス戦でちょうどトドメを刺せる量にする
             SetInt(so, "_maxHp", 70);
             SetFloat(so, "_chaseMoveSpeed", 5.5f);
-            SetFloat(so, "_bossLostTimeout", 8.0f);
             SetFloat(so, "_spawnInterval", 4.5f);
             SetFloat(so, "_attackInterval", 2.2f);
             EndConfig(so);
@@ -959,11 +955,8 @@ namespace GravityGame.Editor
             SerializedObject so = new SerializedObject(boss);
             SetObject(so, "_config", bossConfig);
             SetObject(so, "_visualRoot", visualRoot);
-            SetBool(so, "_canTakeDamageInChase", true);
             SetInt(so, "_crushDamage", 6);
             SetObjectArray(so, "_chaseWaypoints", chaseWaypoints);
-            // 最後の地点ではボス戦に入らず、プレイヤーがボス部屋に入るのを待つ（BossArenaTrigger で始める）
-            SetBool(so, "_shouldAutoEnterBattleAtLastWaypoint", false);
             SetObject(so, "_enemyPrefab", enemyPrefab);
             SetObject(so, "_debrisPrefab", debrisPrefab);
             SetObject(so, "_spawnPoint", spawnPoint);
@@ -1024,7 +1017,6 @@ namespace GravityGame.Editor
             BossArenaTrigger trigger = go.AddComponent<BossArenaTrigger>();
             SerializedObject triggerSo = new SerializedObject(trigger);
             SetObject(triggerSo, "_bossController", boss);
-            SetBool(triggerSo, "_shouldRequireBothPlayers", false);
             triggerSo.ApplyModifiedPropertiesWithoutUndo();
 
             MockBossArenaBridge bridge = go.AddComponent<MockBossArenaBridge>();
@@ -1270,8 +1262,6 @@ namespace GravityGame.Editor
             SetObject(presenterSo, "_bossHpSlider", hud.BossHpSlider);
             SetObject(presenterSo, "_bossHpLegacyText", hud.BossHpLabel);
             SetBool(presenterSo, "_shouldShowBossHpInChase", true);
-            SetObject(presenterSo, "_bossLostWarningPanel", hud.BossLostWarningPanel);
-            SetObject(presenterSo, "_bossLostSlider", hud.BossLostSlider);
             presenterSo.ApplyModifiedPropertiesWithoutUndo();
 
             // ---- GameFlowUI：ステートに合わせて画面を切り替える ----
@@ -1318,8 +1308,6 @@ namespace GravityGame.Editor
             public GameObject BossHpBarRoot;
             public Slider BossHpSlider;
             public Text BossHpLabel;
-            public GameObject BossLostWarningPanel;
-            public Slider BossLostSlider;
             public GameObject StatsPanel;
             public Text DefeatedCountText;
             public Text InterceptedCountText;
@@ -1419,24 +1407,6 @@ namespace GravityGame.Editor
                 Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
             StretchToParent(parts.BossHpLabel.rectTransform, 0f);
             AddOutline(parts.BossHpLabel.gameObject);
-
-            // ---- 下段：ボスを見失いそうなときの警告（ふだんは隠す） ----
-            RectTransform warningPanel = CreateUiObject("BossLostWarningPanel", bossArea);
-            SetRect(warningPanel, AnchorTopCenter, new Vector2(0f, -54f), new Vector2(640f, 64f));
-            parts.BossLostWarningPanel = warningPanel.gameObject;
-
-            StretchToParent(CreateImage("WarningBackground", warningPanel, WarningBackgroundColor).rectTransform, 0f);
-
-            Text warningLabel = CreateText("WarningLabel", warningPanel, "⚠ ボスを見失いそう！急いで追え！", 21,
-                WarningTextColor, FontStyle.Bold, TextAnchor.MiddleCenter);
-            SetRect(warningLabel.rectTransform, AnchorTopCenter, new Vector2(0f, -4f), new Vector2(620f, 32f));
-            AddOutline(warningLabel.gameObject);
-
-            parts.BossLostSlider = CreateGauge("BossLostSlider", warningPanel, WarningGaugeColor);
-            SetRect(parts.BossLostSlider.GetComponent<RectTransform>(), AnchorBottomCenter,
-                new Vector2(0f, 8f), new Vector2(600f, 16f));
-
-            warningPanel.gameObject.SetActive(false);
 
             // ================= 右上：撃破・迎撃の数（小さめ） =================
             RectTransform statsPanel = CreateUiObject("TopRight_StatsPanel", panel);
