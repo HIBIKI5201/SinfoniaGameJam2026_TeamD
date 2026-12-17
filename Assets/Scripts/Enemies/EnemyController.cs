@@ -87,6 +87,7 @@ namespace GravityGame.Enemies
         private int _facing = FacingLeft; // 向き（FacingRight か FacingLeft）
         private float _startX;            // 巡回の中心になる X 座標
         private float _turnCooldownTimer; // 向きを変えた後の待ち時間
+        private Vector2 _externalPullVelocity; // 機雷などから渡される引き寄せの速度（FixedUpdate で使ったら 0 に戻す）
 
         /// <summary>
         /// 「ドメインリロードなしでプレイ開始」の設定でも、前回のプレイの購読が残らないように static イベントを空にする。
@@ -168,7 +169,29 @@ namespace GravityGame.Enemies
                 velocity.x = 0f;
             }
 
+            // 機雷などによる引き寄せ。左右はそのまま足し、上下は「引っ張る向きに最低でもその速度」にする（足し続けて加速しないように）
+            velocity.x += _externalPullVelocity.x;
+            if (_externalPullVelocity.y > 0f)
+            {
+                velocity.y = Mathf.Max(velocity.y, _externalPullVelocity.y);
+            }
+            else if (_externalPullVelocity.y < 0f)
+            {
+                velocity.y = Mathf.Min(velocity.y, _externalPullVelocity.y);
+            }
+            _externalPullVelocity = Vector2.zero;
+
             _rigidbody.linearVelocity = velocity;
+        }
+
+        /// <summary>
+        /// 外から引き寄せる速度を足す（吸引型機雷など）。
+        /// 次の FixedUpdate で移動の速度に足し、使ったら 0 に戻る。毎フレーム呼んで引っ張り続ける。
+        /// </summary>
+        /// <param name="velocity">引き寄せる速度。</param>
+        public void AddExternalPullVelocity(Vector2 velocity)
+        {
+            _externalPullVelocity += velocity;
         }
 
         private void OnCollisionEnter2D(Collision2D collision)

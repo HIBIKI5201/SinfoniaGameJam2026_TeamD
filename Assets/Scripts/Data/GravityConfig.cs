@@ -17,7 +17,7 @@ namespace GravityGame.Data
 
         [Header("重力反転")]
         [Tooltip("重力反転してから次に反転できるまでの秒数。")]
-        [SerializeField] private float _flipCooldown = 1.0f;
+        [SerializeField] private float _flipCooldown = 0.5f;
 
         [Tooltip("反転した瞬間に、床・天井からスッと離れるための初速。")]
         [SerializeField] private float _flipImpulse = 2.0f;

@@ -9,8 +9,8 @@ namespace GravityGame.Data
     public class EnemyConfig : ScriptableObject
     {
         [Header("体力")]
-        [Tooltip("最大HP。")]
-        [SerializeField] private int _maxHp = 3;
+        [Tooltip("最大HP。1 なら弾1発・圧殺1回で倒れる（ワンパン）。")]
+        [SerializeField] private int _maxHp = 1;
 
         [Header("移動")]
         [Tooltip("左右の移動スピード。")]
