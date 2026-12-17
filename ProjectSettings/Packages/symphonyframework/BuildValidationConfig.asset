@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1e6c2ea1f755ff043a4e22061e8b6f25, type: 3}
   m_Name: 
   m_EditorClassIdentifier: SymphonyFramework.Editor::SymphonyFramework.Editor.BuildValidationConfig
-  _uxmlValidateOnBuild: 1
+  _uxmlValidateOnBuild: 0
   _forceReimport: 0
   _roots: []
-  _fontValidateOnBuild: 1
+  _fontValidateOnBuild: 0
   _textMeshPro: 1
   _uiToolkit: 1
   _uiToolkitTextSettings: {fileID: 0}
