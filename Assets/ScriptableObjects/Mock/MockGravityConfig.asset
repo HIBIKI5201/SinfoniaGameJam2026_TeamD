@@ -14,5 +14,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Data.GravityConfig
   _gravityStrength: 12
   _maxFallSpeed: 14
-  _flipCooldown: 1
+  _flipCooldown: 0.5
   _flipImpulse: 2
