@@ -25,9 +25,23 @@ namespace GravityGame.Boss
     }
 
     /// <summary>
+    /// ボス戦（BossPhase.Battle）の中の、細かい状態。
+    /// 「攻撃」→「移動」→「攻撃」…と繰り返し、移動中に押し潰すと「ダウン」する。
+    /// </summary>
+    public enum BossBattleSubPhase
+    {
+        /// <summary>その場で弾やレーザーを撃つ。体当たりダメージなし。</summary>
+        Attack,
+        /// <summary>次の地点へ移動する。体当たりダメージあり。押し潰されるとダウンする。</summary>
+        Move,
+        /// <summary>ダウン中。止まっていて、受けるダメージが増える。</summary>
+        Down,
+    }
+
+    /// <summary>
     /// ボス。InGameManager のステートに合わせて「逃走（Chase）」→「ボス戦（Battle）」と動きを変える。
     /// 逃走中は画面から消えている時間を数え、長すぎるとゲームオーバー（見失い）にする。
-    /// ボス戦では弾を撃ち、重力ギミックの材料（瓦礫）を降らせる。
+    /// ボス戦では「攻撃（Attack）」「移動（Move）」「ダウン（Down）」の3つの状態を切り替えて戦う。
     /// </summary>
     public class BossController : MonoBehaviour, IDamageable
     {
@@ -53,6 +67,15 @@ namespace GravityGame.Boss
         // 見た目の Scale の X の符号（右向き +1、左向き -1）
         private const float FacingRightScaleSign = 1f;
         private const float FacingLeftScaleSign = -1f;
+
+        // 逃走中の反撃：一番近いプレイヤーがこの距離以内にいるときだけ撃つ
+        private const float ChaseAttackRange = 14f;
+
+        // 撃ち落とせる弾として撃つときの、弾の HP（1 発で撃ち落とせる）
+        private const int DestructibleProjectileHp = 1;
+
+        // 被弾したときに白く光る秒数
+        private const float HitFlashDuration = 0.08f;
 
         [Header("設定")]
         [Tooltip("ボスの調整値。未設定ならデフォルト値で動く。")]
@@ -90,6 +113,16 @@ namespace GravityGame.Boss
         [Tooltip("画面に戻ったとき、見失いタイマーが減るスピードの倍率（大きいほどすぐ 0 に戻る）。")]
         [SerializeField] private float _lostRecoverSpeed = 2.0f;
 
+        [Header("フェーズ2：逃走中の反撃")]
+        [Tooltip("ON なら、逃走中もプレイヤーを狙って反撃の弾を撃つ。")]
+        [SerializeField] private bool _canShootInChase = false;
+
+        [Tooltip("逃走中に反撃の弾を撃つ間隔（秒）。")]
+        [SerializeField] private float _chaseAttackInterval = 2.2f;
+
+        [Tooltip("ON なら、逃走中の反撃は撃ち落とせる弾で撃つ。")]
+        [SerializeField] private bool _shouldShootDestructibleInChase = true;
+
         [Header("生成（敵・瓦礫）")]
         [Tooltip("生み出す雑魚敵のプレハブ（無くてもよい）。")]
         [SerializeField] private EnemyController _enemyPrefab;
@@ -105,6 +138,32 @@ namespace GravityGame.Boss
 
         [Tooltip("ON なら、敵と瓦礫の両方があるときランダムに選ぶ。OFF なら交互に出す。")]
         [SerializeField] private bool _shouldChooseSpawnRandomly = false;
+
+        [Tooltip("ON なら、ボス戦でも雑魚敵・瓦礫を生み出す。")]
+        [SerializeField] private bool _isBattleSpawningEnabled = false;
+
+        [Header("フェーズ3：ボス戦の流れ")]
+        [Tooltip("ON なら、ボス戦が始まったときに HP を満タンに戻す（逃走中のダメージを持ち越さない）。")]
+        [SerializeField] private bool _shouldResetHpOnBattleStart = true;
+
+        [Tooltip("攻撃（Attack）状態の秒数。")]
+        [SerializeField] private float _attackPhaseDuration = 6.0f;
+
+        [Tooltip("移動（Move）状態の秒数。")]
+        [SerializeField] private float _movePhaseDuration = 3.5f;
+
+        [Tooltip("ダウン（Down）状態の秒数。")]
+        [SerializeField] private float _downDuration = 3.5f;
+
+        [Tooltip("ダウン中に受けるダメージの倍率。")]
+        [SerializeField] private int _downDamageMultiplier = 2;
+
+        [Header("フェーズ3：体当たり（移動中だけ）")]
+        [Tooltip("移動中にプレイヤーが触れたときのダメージ。")]
+        [SerializeField] private int _contactDamage = 1;
+
+        [Tooltip("移動中にプレイヤーが触れたときに押し返す速さ。")]
+        [SerializeField] private float _contactKnockback = 7f;
 
         [Header("フェーズ3：ボス戦の移動")]
         [Tooltip("ボス戦で巡回する地点。空ならその場で上下にふわふわ浮かぶ。")]
@@ -132,6 +191,21 @@ namespace GravityGame.Boss
         [Tooltip("弾のダメージ。")]
         [SerializeField] private int _projectileDamage = 1;
 
+        [Tooltip("撃ち落とせるミサイル弾のプレハブ（未設定なら通常弾を破壊可能にして代用）。")]
+        [SerializeField] private BossProjectile _destructibleProjectilePrefab;
+
+        [Tooltip("ON なら、ボス戦では通常弾と撃ち落とせる弾を交互に撃つ（Bullet Prefabs が空のときだけ使う）。")]
+        [SerializeField] private bool _shouldMixDestructibleInBattle = false;
+
+        [Tooltip("ボス戦の攻撃で順番に撃つ弾のプレハブ（BossBulletBase を継承した弾）。空なら Projectile Prefab を撃つ。")]
+        [SerializeField] private List<BossBulletBase> _bulletPrefabs = new List<BossBulletBase>();
+
+        [Tooltip("レーザーのプレハブ（無くてもよい）。")]
+        [SerializeField] private BossLaserBeam _laserPrefab;
+
+        [Tooltip("弾をこの回数撃つごとに、レーザーを1回撃つ。")]
+        [SerializeField] private int _shotsBeforeLaser = 2;
+
         // ---- イベント ----
 
         /// <summary>フェーズが変わったときに呼ばれる。引数は（前のフェーズ, 新しいフェーズ）。</summary>
@@ -155,10 +229,22 @@ namespace GravityGame.Boss
         /// <summary>敵や瓦礫を生み出したときに呼ばれる（演出の購読用）。引数は生み出したオブジェクト。</summary>
         public event Action<GameObject> OnObjectSpawned;
 
+        /// <summary>ボス戦の中の状態（攻撃・移動・ダウン）が変わったときに呼ばれる。引数は新しい状態。</summary>
+        public event Action<BossBattleSubPhase> OnBattleSubPhaseChanged;
+
         // ---- 公開プロパティ ----
 
         /// <summary>今のフェーズ。</summary>
         public BossPhase CurrentPhase { get; private set; } = BossPhase.Idle;
+
+        /// <summary>ボス戦の中の今の状態（ボス戦のときだけ意味がある）。</summary>
+        public BossBattleSubPhase BattleSubPhase { get; private set; } = BossBattleSubPhase.Attack;
+
+        /// <summary>今ダウンしているなら true。</summary>
+        public bool IsDown => CurrentPhase == BossPhase.Battle && BattleSubPhase == BossBattleSubPhase.Down;
+
+        /// <summary>今、体当たりでプレイヤーにダメージを与えるなら true（ボス戦の移動中だけ）。</summary>
+        public bool IsContactDamageActive => CurrentPhase == BossPhase.Battle && BattleSubPhase == BossBattleSubPhase.Move;
 
         /// <summary>今の HP。</summary>
         public int CurrentHp { get; private set; }
@@ -197,6 +283,8 @@ namespace GravityGame.Boss
         private bool _hasReachedLastWaypoint;      // 逃走の最後の地点に着いたか
         private float _spawnTimer;
         private float _attackTimer;
+        private float _chaseAttackTimer;           // 逃走中の反撃の間隔を数える
+        private bool _shouldFireDestructibleNext;  // ボス戦で交互に撃つとき、次は撃ち落とせる弾か
         private bool _shouldSpawnEnemyNext = true; // 交互に出すとき、次は敵か
         private Vector2 _hoverCenter;              // ふわふわ浮かぶ中心
         private float _hoverTime;
@@ -204,10 +292,23 @@ namespace GravityGame.Boss
         private bool _hasNotifiedLost;             // 見失いを InGameManager に伝えたか
         private bool _isSubscribed;
 
+        // ボス戦の状態（攻撃・移動・ダウン）で使う変数
+        private float _battleSubPhaseTimer;        // 今の状態になってからの秒数
+        private int _bulletIndex;                  // 次に撃つ弾（_bulletPrefabs の番号）
+        private int _shotsSinceLaser;              // 前のレーザーから撃った弾の数
+        private bool _hasBattleMoveTarget;         // 移動中に向かう地点があるか
+        private Vector2 _battleMoveTarget;         // 移動中に向かう地点
+
         // 警告を何度も出さないためのフラグ
         private bool _hasWarnedNoCamera;
         private bool _hasWarnedNoSpawnPrefab;
         private bool _hasWarnedNoProjectile;
+
+        // 被弾したときに白く光らせる見た目
+        private SpriteRenderer[] _flashRenderers;  // 光らせる SpriteRenderer
+        private Color[] _originalColors;           // 光らせる前の、それぞれの色
+        private float _flashTimer;                 // 白く光っている残り時間
+        private bool _isFlashing;                  // 今白く光っているか（光っていないときに色を上書きしないため）
 
         private void Awake()
         {
@@ -220,6 +321,15 @@ namespace GravityGame.Boss
             }
 
             CurrentHp = _config.MaxHp;
+
+            // 白く光らせる用に、見た目の SpriteRenderer と元の色を覚えておく（見た目のルートが無ければ自分の下から探す）
+            Transform flashRoot = _visualRoot != null ? _visualRoot : transform;
+            _flashRenderers = flashRoot.GetComponentsInChildren<SpriteRenderer>();
+            _originalColors = new Color[_flashRenderers.Length];
+            for (int i = 0; i < _flashRenderers.Length; i++)
+            {
+                _originalColors[i] = _flashRenderers[i].color;
+            }
         }
 
         private void OnEnable()
@@ -253,10 +363,15 @@ namespace GravityGame.Boss
                 InGameManager.Instance.OnStateChanged -= HandleStateChanged;
             }
             _isSubscribed = false;
+
+            // 光っている途中で無効になっても、元の色に戻しておく
+            RestoreFlashColor();
         }
 
         private void Update()
         {
+            UpdateHitFlash();
+
             if (!CanAct())
             {
                 return;
@@ -266,11 +381,15 @@ namespace GravityGame.Boss
             {
                 UpdateSpawning(false);
                 UpdateLostCheck();
+                UpdateChaseAttack();
             }
             else if (CurrentPhase == BossPhase.Battle)
             {
-                UpdateSpawning(true);
-                UpdateAttack();
+                if (_isBattleSpawningEnabled)
+                {
+                    UpdateSpawning(true);
+                }
+                UpdateBattleSubPhase();
             }
         }
 
@@ -285,8 +404,9 @@ namespace GravityGame.Boss
             {
                 MoveChase();
             }
-            else if (CurrentPhase == BossPhase.Battle)
+            else if (CurrentPhase == BossPhase.Battle && BattleSubPhase == BossBattleSubPhase.Move)
             {
+                // 攻撃中・ダウン中はその場で止まっている
                 MoveBattle();
             }
         }
@@ -308,6 +428,7 @@ namespace GravityGame.Boss
             _waypointIndex = 0;
             _hasReachedLastWaypoint = false;
             _spawnTimer = 0f;
+            _chaseAttackTimer = 0f;
             ResetLostState();
             SetPhase(BossPhase.Chase);
         }
@@ -325,9 +446,22 @@ namespace GravityGame.Boss
             _waypointIndex = 0;
             _spawnTimer = 0f;
             _attackTimer = 0f;
+            _shouldFireDestructibleNext = false;
+            _bulletIndex = 0;
+            _shotsSinceLaser = 0;
             _hoverCenter = transform.position;
             _hoverTime = 0f;
             ResetLostState();
+
+            // 逃走中に受けたダメージは持ち越さない
+            if (_shouldResetHpOnBattleStart)
+            {
+                CurrentHp = MaxHp;
+                OnHpChanged?.Invoke(CurrentHp, MaxHp);
+            }
+
+            // ボス戦は「攻撃」から始める
+            StartBattleSubPhase(BossBattleSubPhase.Attack);
 
             // 先にフェーズを変えておく（StartBossBattle から HandleStateChanged が呼ばれても二重に始まらない）
             SetPhase(BossPhase.Battle);
@@ -430,6 +564,39 @@ namespace GravityGame.Boss
         }
 
         /// <summary>
+        /// 逃走中の反撃。ON のときだけ、間隔を数えて一番近いプレイヤーへ弾を撃つ。
+        /// 画面の外にいるときや、プレイヤーが遠いときは撃たない（見えない所から撃たれないようにする）。
+        /// </summary>
+        private void UpdateChaseAttack()
+        {
+            if (!_canShootInChase)
+            {
+                return;
+            }
+
+            _chaseAttackTimer += Time.deltaTime;
+            if (_chaseAttackTimer < _chaseAttackInterval)
+            {
+                return;
+            }
+
+            // 画面外にいる（見失い警告中）なら撃たずに待つ
+            if (IsLostWarningActive)
+            {
+                return;
+            }
+
+            PlayerController target = FindNearestAlivePlayer();
+            if (target == null || Vector2.Distance(transform.position, target.transform.position) > ChaseAttackRange)
+            {
+                return;
+            }
+
+            _chaseAttackTimer = 0f;
+            FireAtNearestPlayer(_shouldShootDestructibleInChase);
+        }
+
+        /// <summary>
         /// 見失い判定。画面外にいる間はタイマーを増やし、画面に戻ったら減らす。
         /// タイマーが BossConfig の BossLostTimeout を超えたら InGameManager に見失いを伝える。
         /// </summary>
@@ -526,26 +693,91 @@ namespace GravityGame.Boss
         // フェーズ3：ボス戦
         // =====================================================================
 
-        /// <summary>ボス戦の移動。地点があれば巡回、無ければその場でふわふわ浮かぶ。</summary>
+        /// <summary>
+        /// ボス戦の状態（攻撃・移動・ダウン）の時間を数えて、次の状態へ切り替える。
+        /// 攻撃 → 移動 → 攻撃 … と繰り返す。ダウンが終わったら攻撃に戻る。
+        /// </summary>
+        private void UpdateBattleSubPhase()
+        {
+            _battleSubPhaseTimer += Time.deltaTime;
+
+            if (BattleSubPhase == BossBattleSubPhase.Attack)
+            {
+                UpdateAttack();
+                if (_battleSubPhaseTimer >= _attackPhaseDuration)
+                {
+                    StartBattleSubPhase(BossBattleSubPhase.Move);
+                }
+            }
+            else if (BattleSubPhase == BossBattleSubPhase.Move)
+            {
+                if (_battleSubPhaseTimer >= _movePhaseDuration)
+                {
+                    StartBattleSubPhase(BossBattleSubPhase.Attack);
+                }
+            }
+            else if (BattleSubPhase == BossBattleSubPhase.Down)
+            {
+                if (_battleSubPhaseTimer >= _downDuration)
+                {
+                    StartBattleSubPhase(BossBattleSubPhase.Attack);
+                }
+            }
+        }
+
+        /// <summary>
+        /// ボス戦の状態を切り替えて、OnBattleSubPhaseChanged を発火する。
+        /// </summary>
+        /// <param name="nextSubPhase">新しい状態。</param>
+        private void StartBattleSubPhase(BossBattleSubPhase nextSubPhase)
+        {
+            BattleSubPhase = nextSubPhase;
+            _battleSubPhaseTimer = 0f;
+
+            if (nextSubPhase == BossBattleSubPhase.Attack)
+            {
+                _attackTimer = 0f;
+            }
+            else if (nextSubPhase == BossBattleSubPhase.Move)
+            {
+                ChooseNextBattleMoveTarget();
+            }
+
+            OnBattleSubPhaseChanged?.Invoke(nextSubPhase);
+        }
+
+        /// <summary>
+        /// 移動を始めるときに、次に向かう地点を決める。地点が無ければ、その場でふわふわ浮かぶ準備をする。
+        /// </summary>
+        private void ChooseNextBattleMoveTarget()
+        {
+            _hasBattleMoveTarget = false;
+            _hoverCenter = GetPosition();
+            _hoverTime = 0f;
+
+            if (_battleWaypoints == null || _battleWaypoints.Length == 0)
+            {
+                return;
+            }
+
+            Transform waypoint = _battleWaypoints[_waypointIndex % _battleWaypoints.Length];
+            _waypointIndex = (_waypointIndex + 1) % _battleWaypoints.Length;
+            if (waypoint == null)
+            {
+                return; // 未設定の地点なら、今回はその場で浮かぶ
+            }
+
+            _battleMoveTarget = waypoint.position;
+            _hasBattleMoveTarget = true;
+        }
+
+        /// <summary>ボス戦の移動（移動中だけ呼ぶ）。地点があればそこへ向かい、無ければその場で上下にふわふわ浮かぶ。</summary>
         private void MoveBattle()
         {
-            if (_battleWaypoints != null && _battleWaypoints.Length > 0)
+            if (_hasBattleMoveTarget)
             {
-                Transform waypoint = _battleWaypoints[_waypointIndex % _battleWaypoints.Length];
-                if (waypoint == null)
-                {
-                    _waypointIndex = (_waypointIndex + 1) % _battleWaypoints.Length;
-                    return;
-                }
-
-                Vector2 target = waypoint.position;
                 float step = _battleMoveSpeed * Time.fixedDeltaTime;
-                MoveTo(Vector2.MoveTowards(GetPosition(), target, step));
-
-                if (Vector2.Distance(GetPosition(), target) <= _waypointReachDistance)
-                {
-                    _waypointIndex = (_waypointIndex + 1) % _battleWaypoints.Length;
-                }
+                MoveTo(Vector2.MoveTowards(GetPosition(), _battleMoveTarget, step));
                 return;
             }
 
@@ -555,7 +787,25 @@ namespace GravityGame.Boss
             MoveTo(_hoverCenter + new Vector2(0f, offsetY));
         }
 
-        /// <summary>攻撃の間隔を数えて、時間になったら一番近いプレイヤーへ弾を撃つ。</summary>
+        /// <summary>
+        /// ボスをダウンさせる（ボス戦の移動中だけ成功する）。ギミックなど外から呼んでもよい。
+        /// </summary>
+        /// <returns>ダウンさせられたら true。</returns>
+        public bool TryTriggerDown()
+        {
+            if (!IsAlive || CurrentPhase != BossPhase.Battle || BattleSubPhase != BossBattleSubPhase.Move)
+            {
+                return false;
+            }
+
+            StartBattleSubPhase(BossBattleSubPhase.Down);
+            return true;
+        }
+
+        /// <summary>
+        /// 攻撃の間隔を数えて、時間になったら1回攻撃する。
+        /// 弾を決まった回数撃つごとに、レーザーを1回撃つ。
+        /// </summary>
         private void UpdateAttack()
         {
             _attackTimer += Time.deltaTime;
@@ -565,13 +815,122 @@ namespace GravityGame.Boss
             }
 
             _attackTimer = 0f;
-            FireAtNearestPlayer();
+
+            bool shouldFireLaser = _laserPrefab != null && _shotsSinceLaser >= _shotsBeforeLaser;
+            if (shouldFireLaser)
+            {
+                _shotsSinceLaser = 0;
+                FireLaserAtNearestPlayer();
+                return;
+            }
+
+            _shotsSinceLaser++;
+            FireNextBullet();
         }
 
-        /// <summary>一番近い生きているプレイヤーへ弾を撃つ。</summary>
-        private void FireAtNearestPlayer()
+        /// <summary>
+        /// Bullet Prefabs に登録された弾を順番に撃つ。
+        /// 1つも登録されていなければ、今までの Projectile Prefab を撃つ。
+        /// </summary>
+        private void FireNextBullet()
         {
-            if (_projectilePrefab == null)
+            BossBulletBase prefab = ChooseNextBulletPrefab();
+            if (prefab == null)
+            {
+                // 登録されていないときは今までの弾（混ぜる設定が ON なら撃ち落とせる弾と交互）
+                bool isDestructible = false;
+                if (_shouldMixDestructibleInBattle)
+                {
+                    isDestructible = _shouldFireDestructibleNext;
+                    _shouldFireDestructibleNext = !_shouldFireDestructibleNext;
+                }
+                FireAtNearestPlayer(isDestructible);
+                return;
+            }
+
+            PlayerController target = FindNearestAlivePlayer();
+            if (target == null)
+            {
+                return;
+            }
+
+            Vector3 origin = GetFireOrigin();
+            Vector2 direction = target.transform.position - origin;
+
+            BossBulletBase bullet = Instantiate(prefab, origin, Quaternion.identity);
+            bullet.Initialize(direction, gameObject, target.transform);
+        }
+
+        /// <summary>
+        /// 次に撃つ弾のプレハブを選ぶ（リストの順番に回す。未設定の枠は飛ばす）。
+        /// 1つも無ければ null。
+        /// </summary>
+        private BossBulletBase ChooseNextBulletPrefab()
+        {
+            if (_bulletPrefabs == null || _bulletPrefabs.Count == 0)
+            {
+                return null;
+            }
+
+            // 未設定（null）の枠があっても、リスト1周ぶんまでは探す
+            for (int i = 0; i < _bulletPrefabs.Count; i++)
+            {
+                BossBulletBase prefab = _bulletPrefabs[_bulletIndex % _bulletPrefabs.Count];
+                _bulletIndex = (_bulletIndex + 1) % _bulletPrefabs.Count;
+                if (prefab != null)
+                {
+                    return prefab;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>一番近い生きているプレイヤーへレーザーを撃つ。</summary>
+        private void FireLaserAtNearestPlayer()
+        {
+            PlayerController target = FindNearestAlivePlayer();
+            if (target == null)
+            {
+                return;
+            }
+
+            Vector3 origin = GetFireOrigin();
+            Vector2 direction = target.transform.position - origin;
+
+            BossLaserBeam laser = Instantiate(_laserPrefab, origin, Quaternion.identity);
+            laser.Initialize(origin, direction, gameObject);
+        }
+
+        /// <summary>弾が出る位置（未設定ならボスの位置）。</summary>
+        private Vector3 GetFireOrigin()
+        {
+            return _firePoint != null ? _firePoint.position : transform.position;
+        }
+
+        /// <summary>
+        /// 一番近い生きているプレイヤーへ弾を撃つ。
+        /// </summary>
+        /// <param name="isDestructible">
+        /// 撃ち落とせる弾にするなら true。撃ち落とせる弾のプレハブがあればそれを使い、
+        /// 無ければ通常弾を撃ち落とせる設定にして代用する。
+        /// </param>
+        private void FireAtNearestPlayer(bool isDestructible)
+        {
+            BossProjectile prefab = _projectilePrefab;
+            bool shouldMakeDestructible = false;
+            if (isDestructible)
+            {
+                if (_destructibleProjectilePrefab != null)
+                {
+                    prefab = _destructibleProjectilePrefab;
+                }
+                else
+                {
+                    shouldMakeDestructible = true;
+                }
+            }
+
+            if (prefab == null)
             {
                 if (!_hasWarnedNoProjectile)
                 {
@@ -590,8 +949,12 @@ namespace GravityGame.Boss
             Vector3 origin = _firePoint != null ? _firePoint.position : transform.position;
             Vector2 direction = target.transform.position - origin;
 
-            BossProjectile projectile = Instantiate(_projectilePrefab, origin, Quaternion.identity);
+            BossProjectile projectile = Instantiate(prefab, origin, Quaternion.identity);
             projectile.Initialize(direction, _projectileSpeed, _projectileDamage, gameObject);
+            if (shouldMakeDestructible)
+            {
+                projectile.SetDestructible(true, DestructibleProjectileHp);
+            }
         }
 
         /// <summary>一番近い生きているプレイヤーを探す。いなければ null。</summary>
@@ -748,19 +1111,81 @@ namespace GravityGame.Boss
                 return;
             }
 
+            // ダウン中はボーナスダメージ
+            if (IsDown)
+            {
+                amount *= _downDamageMultiplier;
+            }
+
+            // 移動中に押し潰されたらダウンする（HP を減らした後に切り替える）
+            bool shouldTriggerDown = isCrush && CurrentPhase == BossPhase.Battle
+                                     && BattleSubPhase == BossBattleSubPhase.Move;
+
             CurrentHp = Mathf.Max(0, CurrentHp - amount);
+
+            // まだ倒れていなければ白く光らせる（倒れたときの色は Defeat 側に任せる）
+            if (CurrentHp > 0)
+            {
+                StartHitFlash();
+            }
+
             OnDamaged?.Invoke(isCrush);
             OnHpChanged?.Invoke(CurrentHp, MaxHp);
 
             if (CurrentHp <= 0)
             {
                 Defeat();
+                return;
             }
+
+            if (shouldTriggerDown)
+            {
+                TryTriggerDown();
+            }
+        }
+
+        // =====================================================================
+        // 体当たり（ボス戦の移動中だけ）
+        // =====================================================================
+
+        private void OnCollisionStay2D(Collision2D collision)
+        {
+            TryContactDamage(collision.collider);
+        }
+
+        private void OnTriggerStay2D(Collider2D other)
+        {
+            TryContactDamage(other);
+        }
+
+        /// <summary>
+        /// 移動中にプレイヤーが触れていたら、体当たりダメージを与える。
+        /// 何度も当たらないように、プレイヤーの無敵時間に任せる。
+        /// </summary>
+        private void TryContactDamage(Collider2D other)
+        {
+            if (!IsContactDamageActive || !CanAct() || _contactDamage <= 0)
+            {
+                return;
+            }
+
+            PlayerController player = other.GetComponentInParent<PlayerController>();
+            if (player == null || !player.IsAlive)
+            {
+                return;
+            }
+
+            // ボスからプレイヤーへの向きに押し返す
+            Vector2 pushDirection = ((Vector2)player.transform.position - GetPosition()).normalized;
+            IDamageable target = player;
+            target.TakeDamage(_contactDamage, pushDirection * _contactKnockback);
         }
 
         /// <summary>倒されたときの処理。</summary>
         private void Defeat()
         {
+            // 光っている途中なら元の色に戻してから倒れる（倒れたときの色を後から上書きしないため）
+            RestoreFlashColor();
             ResetLostState();
             SetPhase(BossPhase.Defeated);
             OnDefeated?.Invoke();
@@ -815,6 +1240,59 @@ namespace GravityGame.Boss
             Vector3 scale = _visualRoot.localScale;
             scale.x = Mathf.Abs(scale.x) * (moveX > 0f ? FacingRightScaleSign : FacingLeftScaleSign);
             _visualRoot.localScale = scale;
+        }
+
+        // =====================================================================
+        // 被弾の白いフラッシュ
+        // =====================================================================
+
+        /// <summary>見た目を白く光らせる（UpdateHitFlash で時間が来たら元の色に戻す）。</summary>
+        private void StartHitFlash()
+        {
+            for (int i = 0; i < _flashRenderers.Length; i++)
+            {
+                if (_flashRenderers[i] != null)
+                {
+                    _flashRenderers[i].color = Color.white;
+                }
+            }
+            _flashTimer = HitFlashDuration;
+            _isFlashing = true;
+        }
+
+        /// <summary>白く光っている時間を減らし、0 になったら元の色に戻す。</summary>
+        private void UpdateHitFlash()
+        {
+            if (_flashTimer <= 0f)
+            {
+                return;
+            }
+
+            // ヒットストップ中も決まった時間で戻るように実時間を使う
+            _flashTimer -= Time.unscaledDeltaTime;
+            if (_flashTimer <= 0f)
+            {
+                RestoreFlashColor();
+            }
+        }
+
+        /// <summary>白く光らせた色を元に戻す（光っていないときは何もしない）。</summary>
+        private void RestoreFlashColor()
+        {
+            if (!_isFlashing)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _flashRenderers.Length; i++)
+            {
+                if (_flashRenderers[i] != null)
+                {
+                    _flashRenderers[i].color = _originalColors[i];
+                }
+            }
+            _flashTimer = 0f;
+            _isFlashing = false;
         }
 
         /// <summary>InGameManager のイベントを購読する（二重に購読しないようにフラグで管理）。</summary>
