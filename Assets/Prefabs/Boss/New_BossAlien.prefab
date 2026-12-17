@@ -189,9 +189,6 @@ MonoBehaviour:
   _bulletPrefabs:
   - {fileID: 8503432927568585643, guid: 458c8a48de6120c438623aa0e43c1891, type: 3}
   - {fileID: 4396396126290704114, guid: 160364ab99bdcd1438caa6d206b85a23, type: 3}
-  - {fileID: 4396396126290704114, guid: 160364ab99bdcd1438caa6d206b85a23, type: 3}
-  - {fileID: 4396396126290704114, guid: 160364ab99bdcd1438caa6d206b85a23, type: 3}
-  - {fileID: 4396396126290704114, guid: 160364ab99bdcd1438caa6d206b85a23, type: 3}
   _laserPrefab: {fileID: 1013056272151233569, guid: 307d63d86150bb340a253eb09f993604, type: 3}
   _shotsBeforeLaser: 4
 --- !u!1 &6836133270309687359
