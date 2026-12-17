@@ -174,4 +174,6 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 1
   _knockbackForce: 5
+  _isDestructible: 0
+  _maxHp: 1
   _shouldRotateToDirection: 1

@@ -1,6 +1,9 @@
 using GravityGame.Core;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+#if UNITY_EDITOR
+using UnityEditor.SceneManagement;
+#endif
 
 namespace GravityGame.UI
 {
@@ -117,7 +120,12 @@ namespace GravityGame.UI
             }
             else
             {
+#if UNITY_EDITOR
+                // エディタでは、Build Settings に入っていないシーン（モックシーンなど）もパスで読み込み直せる
+                EditorSceneManager.LoadSceneInPlayMode(current.path, new LoadSceneParameters(LoadSceneMode.Single));
+#else
                 Debug.LogWarning($"{name}: 今のシーン「{current.name}」が Build Settings に入っていないため、読み込み直せません。");
+#endif
             }
         }
 
