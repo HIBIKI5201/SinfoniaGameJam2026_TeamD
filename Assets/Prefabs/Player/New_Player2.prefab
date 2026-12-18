@@ -14,7 +14,6 @@ GameObject:
   - component: {fileID: 3539068831069938656}
   - component: {fileID: 5679643835191851542}
   - component: {fileID: 323162002275771116}
-  - component: {fileID: 6648645805092770820}
   m_Layer: 2
   m_Name: New_Player2
   m_TagString: Untagged
@@ -167,29 +166,7 @@ MonoBehaviour:
     m_Bits: 1
   _groundCheckPoint: {fileID: 0}
   _groundCheckRadius: 0.2
-  _animator: {fileID: 6648645805092770820}
---- !u!95 &6648645805092770820
-Animator:
-  serializedVersion: 7
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 225356524647777518}
-  m_Enabled: 1
-  m_Avatar: {fileID: 0}
-  m_Controller: {fileID: 9100000, guid: dec8a2b9f395da64ab14333e9775f803, type: 2}
-  m_CullingMode: 0
-  m_UpdateMode: 0
-  m_ApplyRootMotion: 0
-  m_LinearVelocityBlending: 0
-  m_StabilizeFeet: 0
-  m_AnimatePhysics: 0
-  m_WarningMessage: 
-  m_HasTransformHierarchy: 1
-  m_AllowConstantClipSamplingOptimization: 1
-  m_KeepAnimatorStateOnDisable: 0
-  m_WriteDefaultValuesOnDisable: 0
+  _animator: {fileID: 6223495364506105355}
 --- !u!1 &1361690582715907625
 GameObject:
   m_ObjectHideFlags: 0
@@ -200,6 +177,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4253011440575341842}
   - component: {fileID: 1360744232279901736}
+  - component: {fileID: 6223495364506105355}
   m_Layer: 2
   m_Name: Body
   m_TagString: Untagged
@@ -281,6 +259,28 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
+--- !u!95 &6223495364506105355
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1361690582715907625}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: dec8a2b9f395da64ab14333e9775f803, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &2391179584390298448
 GameObject:
   m_ObjectHideFlags: 0
