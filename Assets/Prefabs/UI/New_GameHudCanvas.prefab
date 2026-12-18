@@ -787,10 +787,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.UI.HealthIconView
   _iconContainer: {fileID: 728651656269967736}
   _iconTemplate: {fileID: 787397336360847991}
-  _fullSprite: {fileID: 0}
-  _emptySprite: {fileID: 0}
+  _fullSprite: {fileID: 21300000, guid: cdbc960bd12e601591372eaf44fe33fe, type: 3}
+  _emptySprite: {fileID: 21300000, guid: cdbc960bd12e601591372eaf44fe33fe, type: 3}
   _fullColor: {r: 0.3, g: 0.92, b: 0.45, a: 1}
-  _emptyColor: {r: 0.25, g: 0.25, b: 0.3, a: 0.45}
+  _emptyColor: {r: 0.5, g: 0.5, b: 0.5, a: 0.45}
   _shouldUseLowHpColor: 1
   _lowHpRatio: 0.34
   _lowHpColor: {r: 1, g: 0.35, b: 0.2, a: 1}
@@ -1164,16 +1164,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.29803923, g: 0.92156863, b: 0.4509804, a: 1}
+  m_Color: {r: 0.3, g: 0.92, b: 0.45, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
-  m_Type: 1
-  m_PreserveAspect: 0
+  m_Sprite: {fileID: 21300000, guid: cdbc960bd12e601591372eaf44fe33fe, type: 3}
+  m_Type: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1
