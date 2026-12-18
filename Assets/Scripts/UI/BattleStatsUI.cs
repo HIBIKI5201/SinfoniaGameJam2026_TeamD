@@ -99,6 +99,8 @@ namespace GravityGame.UI
         [Tooltip("タイトルで Space / Enter → スタート、R → リトライ を有効にするか。")]
         [SerializeField] private bool _shouldEnableKeyboardShortcuts = true;
 
+        public int DefeatedEnemies => _defeatedEnemies;
+
         private int _defeatedEnemies;          // 倒した敵の数（地上の敵も飛行敵も数える）
         private int _interceptedProjectiles;   // 撃ち落とした敵の弾の数（迎撃）
 

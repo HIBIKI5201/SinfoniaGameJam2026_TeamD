@@ -5394,6 +5394,10 @@ PrefabInstance:
       propertyPath: '_crates.Array.data[2]'
       value: 
       objectReference: {fileID: 0}
+    - target: {fileID: 886988867172572996, guid: 6c03ad1afc8c4b245932ca6b1d4048bf, type: 3}
+      propertyPath: _resultPrefab
+      value:
+      objectReference: {fileID: 9137464764222277086, guid: 98d113cbea67ad9449a75753ef517e3d, type: 3}
     - target: {fileID: 7882495715042948924, guid: 6c03ad1afc8c4b245932ca6b1d4048bf, type: 3}
       propertyPath: m_Name
       value: GameHudCanvas
@@ -14123,7 +14127,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: df50ff63d6d7396448a85a766404156e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Core.InGameManager
-  _initialState: 0
+  _initialState: 1
   _teamMaxHp: 6
 --- !u!4 &1162293312
 Transform:

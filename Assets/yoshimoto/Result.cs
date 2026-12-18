@@ -18,8 +18,7 @@ public class Result : MonoBehaviour
             {
                 currentScore = x;
                 _enemysKillText.text = currentScore.ToString();
-            },_maxscore,3f
-        );
+            },_maxscore,3f).SetUpdate(true).SetLink(gameObject);
     }
 
     public void GameClear(int _maxscore)
@@ -31,7 +30,6 @@ public class Result : MonoBehaviour
         {
             currentScore = x;
             _enemysKillText.text = currentScore.ToString();
-        }, _maxscore, 3f
-        );
+        }, _maxscore, 3f).SetUpdate(true).SetLink(gameObject);
     }
 }

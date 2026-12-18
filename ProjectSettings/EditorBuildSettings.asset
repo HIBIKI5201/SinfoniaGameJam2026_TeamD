@@ -6,6 +6,12 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/yoshimoto/Taitl.unity
+    guid: 46a3210dd7c499c4abef7c388ae3a7fc
+  - enabled: 1
+    path: Assets/Scenes/INGame.unity
+    guid: c15316c2843a5d843906d844d936c877
+  - enabled: 0
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:
