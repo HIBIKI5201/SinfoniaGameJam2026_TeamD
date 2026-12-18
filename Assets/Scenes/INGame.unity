@@ -5763,7 +5763,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _output: {fileID: -6011760516450035385, guid: 2a7935a8154531f448404394300edd8c, type: 2}
   _track: {fileID: 8300000, guid: 5a346974a81b4f9d928291e1ec040227, type: 3}
-  _bossTrack: {fileID: 0}
+  _bossTrack: {fileID: 8300000, guid: 33d301bd431140cda7300b90c2682dc5, type: 3}
   _isOpening: 0
   _volume: 0.4
 --- !u!114 &460778995
