@@ -107,6 +107,18 @@ namespace GravityGame.Core
             }
         }
 
+        public bool TryHealTeam(int amount)
+        {
+            if (!IsPlaying() || !IsTeamAlive || amount <= 0 || TeamCurrentHp >= TeamMaxHp)
+            {
+                return false;
+            }
+
+            TeamCurrentHp += Mathf.Min(amount, TeamMaxHp - TeamCurrentHp);
+            OnTeamHpChanged?.Invoke(TeamCurrentHp, TeamMaxHp);
+            return true;
+        }
+
         /// <summary>
         /// チーム共有HPを減らす。0 になったらゲームオーバーにする。
         /// 無敵時間はプレイヤーごとに PlayerController 側で管理する。
