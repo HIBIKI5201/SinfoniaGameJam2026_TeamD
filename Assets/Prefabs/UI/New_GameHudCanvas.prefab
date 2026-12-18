@@ -4672,9 +4672,6 @@ MonoBehaviour:
   _bossHpText: {fileID: 0}
   _bossHpLegacyText: {fileID: 8288552608061962320}
   _shouldShowBossHpInChase: 1
-  _bossLostWarningPanel: {fileID: 6091694595118717880}
-  _bossLostSlider: {fileID: 5493108936129606630}
-  _bossLostFillImage: {fileID: 0}
 --- !u!114 &886988867172572996
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4694,6 +4691,7 @@ MonoBehaviour:
   _creditsPanel: {fileID: 0}
   _retrySceneName: 
   _titleSceneName: 
+  _resultPrefab: {fileID: 0}
 --- !u!114 &7188452241791735658
 MonoBehaviour:
   m_ObjectHideFlags: 0
