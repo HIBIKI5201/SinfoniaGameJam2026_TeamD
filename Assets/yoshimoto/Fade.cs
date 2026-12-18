@@ -3,6 +3,7 @@ using DG.Tweening;
 
 public class Fade : MonoBehaviour
 {
+    public static event System.Action Darkening;
     public static Fade Instance { get; private set; }
     [SerializeField] CanvasGroup _fadeObject;
     [SerializeField] GameObject _fadeCanvas;
@@ -22,6 +23,7 @@ public class Fade : MonoBehaviour
 
     public Tween FadeIn()
     {
+        Darkening?.Invoke();
         _fadeCanvas.SetActive(true);
         return _fadeObject.DOFade(1f, 1f);
     }
