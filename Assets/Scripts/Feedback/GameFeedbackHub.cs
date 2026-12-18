@@ -8,6 +8,7 @@ using GravityGame.Gravity;
 using GravityGame.Player;
 using Unity.Cinemachine;
 using UnityEngine;
+using UnityEngine.Audio;
 
 namespace GravityGame.Feedback
 {
@@ -24,6 +25,7 @@ namespace GravityGame.Feedback
         [Header("再生に使うもの")]
         [Tooltip("SE を鳴らす AudioSource。未設定ならこのオブジェクトから探し、無ければ自動で追加する。")]
         [SerializeField] private AudioSource _seAudioSource;
+        [SerializeField] private AudioMixerGroup _seMixerGroup;
 
         [Tooltip("画面揺れを起こす CinemachineImpulseSource（CinemachineCamera 側に CinemachineImpulseListener が必要）。未設定なら揺らさない。")]
         [SerializeField] private CinemachineImpulseSource _impulseSource;
@@ -141,6 +143,11 @@ namespace GravityGame.Feedback
             {
                 _seAudioSource = gameObject.AddComponent<AudioSource>();
                 _seAudioSource.playOnAwake = false;
+            }
+
+            if (_seMixerGroup != null)
+            {
+                _seAudioSource.outputAudioMixerGroup = _seMixerGroup;
             }
         }
 

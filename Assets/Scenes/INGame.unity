@@ -5741,6 +5741,7 @@ GameObject:
   - component: {fileID: 460778998}
   - component: {fileID: 460778997}
   - component: {fileID: 460778995}
+  - component: {fileID: 1983754321}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -5748,6 +5749,23 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1983754321
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 460778994}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a3ac86d871a46b6a1f4b58bc8d70f0a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  _output: {fileID: -6011760516450035385, guid: 2a7935a8154531f448404394300edd8c, type: 2}
+  _track: {fileID: 8300000, guid: 5a346974a81b4f9d928291e1ec040227, type: 3}
+  _bossTrack: {fileID: 8300000, guid: 33d301bd431140cda7300b90c2682dc5, type: 3}
+  _isOpening: 0
+  _volume: 0.4
 --- !u!114 &460778995
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14075,6 +14093,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GravityGame.Feedback.GameFeedbackHub
   _seAudioSource: {fileID: 0}
+  _seMixerGroup: {fileID: -6011760516450035386, guid: 2a7935a8154531f448404394300edd8c, type: 2}
   _impulseSource: {fileID: 1162293308}
   _seVolume: 1
   _gravityFlipSe: {fileID: 8300000, guid: c66f850d790191a49a5baf227f771cd7, type: 3}
