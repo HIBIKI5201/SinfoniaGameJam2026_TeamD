@@ -15,7 +15,7 @@ public class ResultButton : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
     }
     public void OnPointerClick(PointerEventData eventData)
     {
-        SceneManager.LoadScene("Taitl");
+        GravityGame.UI.GameFlowUI.Transition(() => SceneManager.LoadScene("Taitl"));
     }
     public void OnPointerEnter(PointerEventData eventData)
     {
