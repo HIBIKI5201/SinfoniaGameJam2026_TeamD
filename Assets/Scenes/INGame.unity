@@ -2944,6 +2944,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4041568619167971767, guid: d9f6fb310a0128549b05b6cbf97c07e1, type: 3}
   m_PrefabInstance: {fileID: 1762917178}
   m_PrefabAsset: {fileID: 0}
+--- !u!95 &199108294 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 5237600506284185149, guid: cd8e149dac4b84f45828ece7d5cb754f, type: 3}
+  m_PrefabInstance: {fileID: 1043662547}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &214975926
 GameObject:
   m_ObjectHideFlags: 0
@@ -5749,23 +5754,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1983754321
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 460778994}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1a3ac86d871a46b6a1f4b58bc8d70f0a, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
-  _output: {fileID: -6011760516450035385, guid: 2a7935a8154531f448404394300edd8c, type: 2}
-  _track: {fileID: 8300000, guid: 5a346974a81b4f9d928291e1ec040227, type: 3}
-  _bossTrack: {fileID: 8300000, guid: 33d301bd431140cda7300b90c2682dc5, type: 3}
-  _isOpening: 0
-  _volume: 0.4
 --- !u!114 &460778995
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12053,6 +12041,10 @@ PrefabInstance:
     m_TransformParent: {fileID: 0}
     m_Modifications:
     - target: {fileID: 1688192575603235100, guid: cd8e149dac4b84f45828ece7d5cb754f, type: 3}
+      propertyPath: _animator
+      value: 
+      objectReference: {fileID: 199108294}
+    - target: {fileID: 1688192575603235100, guid: cd8e149dac4b84f45828ece7d5cb754f, type: 3}
       propertyPath: _bulletPrefab
       value: 
       objectReference: {fileID: 4214050917624091625, guid: ef7c6282ca8849643b72fc50e803d7f4, type: 3}
@@ -17570,8 +17562,9 @@ MonoBehaviour:
   _player2: {fileID: 957824360}
   _maxDistance: 8
   _hardMaxDistance: 12
-  _pullStrength: 6
-  _maxPullSpeed: 10
+  _releaseDistance: 3
+  _snapSpeed: 25
+  _snapTimeout: 0.5
   _segmentCount: 16
   _maxSag: 0.6
   _lineWidth: 0.12
@@ -23016,6 +23009,23 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 7483601583820477283, guid: bb7fb94a280631e4ba0c8008283faaf1, type: 3}
   m_PrefabInstance: {fileID: 229210843}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1983754321
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 460778994}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a3ac86d871a46b6a1f4b58bc8d70f0a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _output: {fileID: -6011760516450035385, guid: 2a7935a8154531f448404394300edd8c, type: 2}
+  _track: {fileID: 8300000, guid: 5a346974a81b4f9d928291e1ec040227, type: 3}
+  _bossTrack: {fileID: 8300000, guid: 33d301bd431140cda7300b90c2682dc5, type: 3}
+  _isOpening: 0
+  _volume: 0.4
 --- !u!1 &1984535181
 GameObject:
   m_ObjectHideFlags: 0
