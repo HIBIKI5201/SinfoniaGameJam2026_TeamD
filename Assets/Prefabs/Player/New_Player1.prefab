@@ -43,6 +43,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8484738223949293052}
   - component: {fileID: 5159995169101918494}
+  - component: {fileID: 5237600506284185149}
   m_Layer: 2
   m_Name: Body
   m_TagString: Untagged
@@ -124,6 +125,28 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
+--- !u!95 &5237600506284185149
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4567300051172482388}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: dec8a2b9f395da64ab14333e9775f803, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &5723711855003486800
 GameObject:
   m_ObjectHideFlags: 0
@@ -169,7 +192,6 @@ GameObject:
   - component: {fileID: 8965915205200043772}
   - component: {fileID: 251897119658811425}
   - component: {fileID: 1688192575603235100}
-  - component: {fileID: 4916911456564882971}
   m_Layer: 2
   m_Name: New_Player1
   m_TagString: Untagged
@@ -316,32 +338,10 @@ MonoBehaviour:
   _stunColor: {r: 0.55, g: 0.35, b: 1, a: 1}
   _stunBrakeRate: 0.3
   _firePoint: {fileID: 2915663514357471325}
-  _bulletPrefab: {fileID: 4214050917624091625, guid: 6e499b336f081944f8ba8bcce8e5d6bb, type: 3}
+  _bulletPrefab: {fileID: 4214050917624091625, guid: ef7c6282ca8849643b72fc50e803d7f4, type: 3}
   _groundLayers:
     serializedVersion: 2
     m_Bits: 1
   _groundCheckPoint: {fileID: 0}
   _groundCheckRadius: 0.2
-  _animator: {fileID: 4916911456564882971}
---- !u!95 &4916911456564882971
-Animator:
-  serializedVersion: 7
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6752819819970277737}
-  m_Enabled: 1
-  m_Avatar: {fileID: 0}
-  m_Controller: {fileID: 9100000, guid: dec8a2b9f395da64ab14333e9775f803, type: 2}
-  m_CullingMode: 0
-  m_UpdateMode: 0
-  m_ApplyRootMotion: 0
-  m_LinearVelocityBlending: 0
-  m_StabilizeFeet: 0
-  m_AnimatePhysics: 0
-  m_WarningMessage: 
-  m_HasTransformHierarchy: 1
-  m_AllowConstantClipSamplingOptimization: 1
-  m_KeepAnimatorStateOnDisable: 0
-  m_WriteDefaultValuesOnDisable: 0
+  _animator: {fileID: 5237600506284185149}
