@@ -30,8 +30,11 @@ public class MainTitleScript : MonoBehaviour , IPointerClickHandler, IPointerEnt
         switch(_button)
         {
             case TitekButton.StartButton:
-                Fade.Instance.FadeIn();
-                SceneManager.LoadScene(_buttonName);
+                Fade.Instance.FadeIn().OnComplete(() =>
+                {
+                    SceneManager.LoadScene(_buttonName);
+                });
+                
                 break;
             case TitekButton.SettingButton:
                 _settingObj.SetActive(true);

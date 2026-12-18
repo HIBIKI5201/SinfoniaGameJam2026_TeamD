@@ -20,24 +20,18 @@ public class Fade : MonoBehaviour
         }
     }
 
-    public void FadeIn()
+    public Tween FadeIn()
     {
         _fadeCanvas.SetActive(true);
-        _fadeObject.DOFade(1f, 1f).OnComplete(() =>
-        {
-            // フェード終了後の処理
-            Debug.Log("FadeIn終了");
-        });
+        return _fadeObject.DOFade(1f, 1f);
     }
 
-    public void FadeOut()
+    public Tween FadeOut()
     {
-        _fadeObject.DOFade(0f, 1f).OnComplete(() =>
+        return _fadeObject.DOFade(0f, 1f).OnComplete(() =>
         {
-            // フェード終了後の処理
-            Debug.Log("FadeIn終了");
+            _fadeCanvas.SetActive(false);
         });
-        _fadeCanvas.SetActive(false);
     }
 
 }
