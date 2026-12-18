@@ -323,7 +323,9 @@ namespace GravityGame.Player
             // ---- 紐（PlayerTether）による引き戻し ----
             if (!IsControlLocked())
             {
-                velocity = AddPullVelocity(velocity, _tetherPullVelocity);
+                // 紐方向の速度だけ置き換えて空中での加速の累積を防ぐ。
+                Vector2 axis = _tetherPullVelocity.normalized;
+                velocity += _tetherPullVelocity - axis * Vector2.Dot(velocity, axis);
             }
 
             _rigidbody.linearVelocity = Time.fixedTime < _repelUntil ? _repelVelocity : velocity;
@@ -512,7 +514,7 @@ namespace GravityGame.Player
         }
 
         /// <summary>
-        /// 紐（PlayerTether）から引き戻しの速度を受け取る。FixedUpdate で移動の速度に足す。
+        /// 紐（PlayerTether）から引き戻しの速度を受け取る。FixedUpdate で紐方向の速度を制御する。
         /// </summary>
         /// <param name="pullVelocity">引き戻しの速度。引っ張らないときは Vector2.zero。</param>
         public void SetTetherPullVelocity(Vector2 pullVelocity)
