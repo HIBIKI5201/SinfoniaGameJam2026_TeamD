@@ -166,6 +166,7 @@ MonoBehaviour:
     m_Bits: 1
   _groundCheckPoint: {fileID: 0}
   _groundCheckRadius: 0.2
+  _animator: {fileID: 0}
 --- !u!1 &1361690582715907625
 GameObject:
   m_ObjectHideFlags: 0
