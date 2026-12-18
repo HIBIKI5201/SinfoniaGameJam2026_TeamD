@@ -1,3 +1,4 @@
+using DG.Tweening;
 using GravityGame.Core;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -49,9 +50,9 @@ namespace GravityGame.UI
 
         private void Start()
         {
-            if (_resultPrefab != null && Fade.Instance != null)
+            if (!_isTransitioning && !IsRevealing && _resultPrefab != null && Fade.Instance != null)
             {
-                Fade.Instance.FadeOut();
+                Reveal();
             }
 
             _subscribedManager = InGameManager.Instance;
@@ -128,8 +129,53 @@ namespace GravityGame.UI
         /// <summary>「リトライ」ボタン：シーンを読み込み直す。</summary>
         public void OnRetryClicked()
         {
-            Time.timeScale = NormalTimeScale; // ヒットストップ中などで止まったままにならないように戻す
+            Transition(ReloadScene);
+        }
 
+        private static bool _isTransitioning;
+        private static Tween _reveal;
+        private static bool IsRevealing => _reveal != null && _reveal.IsActive();
+
+        internal static void Transition(System.Action load, bool changesScene = true)
+        {
+            if (_isTransitioning || IsRevealing) return;
+
+            Time.timeScale = NormalTimeScale;
+            _isTransitioning = true;
+
+            void Apply()
+            {
+                if (changesScene) SceneManager.sceneLoaded += OnSceneLoaded;
+                try
+                {
+                    load();
+                }
+                catch
+                {
+                    Reveal();
+                    throw;
+                }
+                if (!changesScene) Reveal();
+            }
+
+            if (Fade.Instance == null) Apply();
+            else Fade.Instance.FadeIn().SetUpdate(true).OnComplete(Apply);
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (mode == LoadSceneMode.Single) Reveal();
+        }
+
+        private static void Reveal()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            _isTransitioning = false;
+            if (Fade.Instance != null) _reveal = Fade.Instance.FadeOut().SetUpdate(true).OnKill(() => _reveal = null);
+        }
+
+        private void ReloadScene()
+        {
             if (!string.IsNullOrEmpty(_retrySceneName))
             {
                 SceneManager.LoadScene(_retrySceneName);
@@ -155,19 +201,20 @@ namespace GravityGame.UI
         /// <summary>「タイトルへ」ボタン：タイトルシーンへ移動、またはタイトルステートに戻す。</summary>
         public void OnReturnToTitleClicked()
         {
-            Time.timeScale = NormalTimeScale;
-
             if (!string.IsNullOrEmpty(_titleSceneName))
             {
-                SceneManager.LoadScene(_titleSceneName);
+                Transition(() => SceneManager.LoadScene(_titleSceneName));
                 return;
             }
 
-            _isCreditsOpen = false;
-            if (InGameManager.Instance != null)
+            Transition(() =>
             {
-                InGameManager.Instance.ChangeState(GameState.Title);
-            }
+                _isCreditsOpen = false;
+                if (InGameManager.Instance != null)
+                {
+                    InGameManager.Instance.ChangeState(GameState.Title);
+                }
+            }, changesScene: false);
         }
 
         /// <summary>「エンドロール」ボタン：クリア画面からエンドロールを表示する。</summary>
