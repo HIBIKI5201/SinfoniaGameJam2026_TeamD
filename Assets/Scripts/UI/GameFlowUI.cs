@@ -42,11 +42,18 @@ namespace GravityGame.UI
         [Tooltip("タイトルへ戻るときに読み込むシーン名。空ならシーンを変えずにタイトルステートに戻す。")]
         [SerializeField] private string _titleSceneName = "";
 
+        [SerializeField] private Result _resultPrefab;
+        private Result _resultInstance;
         private InGameManager _subscribedManager;
         private bool _isCreditsOpen;
 
         private void Start()
         {
+            if (_resultPrefab != null && Fade.Instance != null)
+            {
+                Fade.Instance.FadeOut();
+            }
+
             _subscribedManager = InGameManager.Instance;
             if (_subscribedManager != null)
             {
@@ -84,8 +91,24 @@ namespace GravityGame.UI
 
             SetPanelActive(_titlePanel, state == GameState.Title);
             SetPanelActive(_hudPanel, isPlaying);
-            SetPanelActive(_clearPanel, state == GameState.Clear && !_isCreditsOpen);
-            SetPanelActive(_gameOverPanel, state == GameState.GameOver);
+            SetPanelActive(_clearPanel, _resultPrefab == null && state == GameState.Clear && !_isCreditsOpen);
+            SetPanelActive(_gameOverPanel, _resultPrefab == null && state == GameState.GameOver);
+
+            if (_resultPrefab != null && _resultInstance == null &&
+                (state == GameState.Clear || state == GameState.GameOver))
+            {
+                int kills = GetComponent<BattleStatsUI>().DefeatedEnemies;
+                _resultInstance = Instantiate(_resultPrefab);
+                _resultInstance.GetComponent<Canvas>().sortingOrder = GetComponent<Canvas>().sortingOrder + 1;
+                if (state == GameState.Clear)
+                {
+                    _resultInstance.GameClear(kills);
+                }
+                else
+                {
+                    _resultInstance.GameOver(kills);
+                }
+            }
             SetPanelActive(_creditsPanel, _isCreditsOpen);
         }
 

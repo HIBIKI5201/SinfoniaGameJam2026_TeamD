@@ -170,7 +170,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MainTitleScript
   _button: 0
-  _buttonName: MockPlayScene
+  _buttonName: INGame
   _settingObj: {fileID: 0}
   _defaultButtonSprite: {fileID: 21300000, guid: d26cdb22a1dcbac694a43555e62a09c8, type: 3}
   _onButtonSprite: {fileID: 21300000, guid: cc8ae429f9229bc9f13c64a64595e781, type: 3}
