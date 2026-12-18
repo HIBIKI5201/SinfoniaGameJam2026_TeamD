@@ -152,6 +152,8 @@ namespace GravityGame.Player
 
         private readonly List<Collider2D> _groundHits = new List<Collider2D>();
 
+        [SerializeField]Animator _animator;
+
         private void Awake()
         {
             _rigidbody = GetComponent<Rigidbody2D>();
@@ -329,6 +331,8 @@ namespace GravityGame.Player
             }
 
             _rigidbody.linearVelocity = Time.fixedTime < _repelUntil ? _repelVelocity : velocity;
+            // 横方向に移動しているときだけ歩行アニメーション
+            _animator.SetBool("Walk", Mathf.Abs(_rigidbody.linearVelocity.x) > 0.01f);
         }
 
         /// <summary>
