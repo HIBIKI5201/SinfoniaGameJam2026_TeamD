@@ -8,6 +8,7 @@ namespace GravityGame.Player
     /// 1P と 2P を光のエネルギー紐（LineRenderer）でつなぎ、一定距離以上離れたらゴムのように引き戻す。
     /// コライダーや Raycast は一切使わないので、壁・床・天井・箱を完全に貫通する。
     /// </summary>
+    [DefaultExecutionOrder(-10)]
     [RequireComponent(typeof(LineRenderer))]
     public class PlayerTether : MonoBehaviour
     {
@@ -41,14 +42,14 @@ namespace GravityGame.Player
         [Tooltip("この距離より離れると引き戻し始める。")]
         [SerializeField] private float _maxDistance = 8.0f;
 
-        [Tooltip("この距離以上離れると、いちばん強い速さで引き戻す。")]
+        [Tooltip("この距離で紐の表示が最も細くなる。")]
         [SerializeField] private float _hardMaxDistance = 12.0f;
 
-        [Tooltip("はみ出した距離 1 あたりの引き戻しの速さ。")]
-        [SerializeField] private float _pullStrength = 6.0f;
-
-        [Tooltip("引き戻しの速さの上限。")]
-        [SerializeField] private float _maxPullSpeed = 10.0f;
+        [SerializeField, Min(0.1f)] private float _releaseDistance = 3f;
+        [SerializeField, Min(0.1f)] private float _snapSpeed = 25f;
+        [SerializeField, Min(0.1f)] private float _snapTimeout = 0.5f;
+        private float _elapsed;
+        private bool _waitingForSlack;
 
         [Header("紐の見た目")]
         [Tooltip("紐を何個に区切って曲線にするか。多いほどなめらか。")]
@@ -149,22 +150,28 @@ namespace GravityGame.Player
             float distance = delta.magnitude;
             CurrentDistance = distance;
 
-            if (distance > _maxDistance && distance > MinDistance)
-            {
-                // はみ出した分だけ強く引き戻す（ゴムのように）。限界距離を超えたら最大の速さ
-                float excess = distance - _maxDistance;
-                float pullSpeed = distance >= _hardMaxDistance ? _maxPullSpeed : Mathf.Min(excess * _pullStrength, _maxPullSpeed);
+            float trigger = Mathf.Max(2f * MinDistance, _maxDistance);
+            float release = Mathf.Clamp(_releaseDistance, MinDistance, trigger - MinDistance);
+            if (distance <= (trigger + release) * 0.5f) _waitingForSlack = false;
+            if (_waitingForSlack || (!IsPulling && distance < trigger)) return;
 
-                // 1P は 2P の方へ、2P は 1P の方へ引っ張る
-                Vector2 dir1To2 = delta / distance;
-                _player1.SetTetherPullVelocity(dir1To2 * pullSpeed);
-                _player2.SetTetherPullVelocity(-dir1To2 * pullSpeed);
-                IsPulling = true;
-            }
-            else
+            float remaining = distance - release;
+            if (remaining <= MinDistance || _elapsed >= _snapTimeout)
             {
+                // 壁で近づけない場合は紐が緩むまで再発動させない。
+                _waitingForSlack = remaining > MinDistance;
                 ClearPull();
+                return;
             }
+
+            IsPulling = true;
+            _elapsed += Time.fixedDeltaTime;
+            // 最後の2mで減速し、二人の移動量を残り距離以内に収める。
+            float speed = _snapSpeed * Mathf.Sqrt(Mathf.Clamp01(remaining / 2f));
+            speed = Mathf.Min(speed, remaining / (2f * Time.fixedDeltaTime));
+            Vector2 pull = delta / distance * speed;
+            _player1.SetTetherPullVelocity(pull);
+            _player2.SetTetherPullVelocity(-pull);
         }
 
         private void LateUpdate()
@@ -239,6 +246,7 @@ namespace GravityGame.Player
             {
                 _player2.SetTetherPullVelocity(Vector2.zero);
             }
+            _elapsed = 0f;
             IsPulling = false;
         }
     }
